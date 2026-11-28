@@ -5,7 +5,10 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
 ## Instalacija:
 
 - `git clone https://github.com/ivang5/Moji-Racuni.git`
-- Kroz MySQL Workbench kreirati šemu pod nazivom `moji_racuni` i za `charset/collation` izabrati `cp1250/cp1250_bin` (podešavanja baze se menjaju u `.env`)
+- Napraviti MariaDB bazu `moji_racuni` sa charset-om `utf8mb4` i collation-om `utf8mb4_unicode_ci` (podešavanja konekcije se menjaju u `.env`):
+  ```sql
+  CREATE DATABASE moji_racuni CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  ```
 - Unutar `moji_racuni_be` direktorijuma:
   - Izvršiti `uv sync` (instalira Python 3.14 i zavisnosti iz `uv.lock`)
   - Kreirati `.env` fajl po uzoru na `moji_racuni_be/.env.example`.
@@ -30,7 +33,7 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
 
 ## Testovi (backend):
 
-- Unutar `moji_racuni_be` direktorijuma pokrenuti `uv run pytest`. Testovi rade nad MariaDB bazom `test_<DB_NAME>` (DB korisnik mora imati pravo `CREATE DATABASE`); posle izmene modela/migracija pokrenuti `uv run pytest --create-db`.
+- Unutar `moji_racuni_be` direktorijuma pokrenuti `uv run pytest`. Testovi rade nad MariaDB bazom `test_<DB_NAME>` (DB korisnik mora imati pravo `CREATE DATABASE`), koja se pravi sa istim charset-om i collation-om kao glavna (`utf8mb4_unicode_ci`); posle izmene modela/migracija pokrenuti `uv run pytest --create-db`.
 - `uv run pytest --endpoint-coverage` ispisuje koji API endpoint-i su pokriveni testovima.
 - Snapshot-ovi stvarnih računa za testove parsera se ne čuvaju u repozitorijumu (vidi `moji_racuni_be/receipt/tests/fixtures/README.md`).
 

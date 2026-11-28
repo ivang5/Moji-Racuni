@@ -45,6 +45,16 @@ def test_token_obtain_for_admin_has_admin_role_claim(api_client, admin_user):
     assert _claims(response.json()["access"])["role"] == "ADMIN"
 
 
+def test_token_obtain_username_is_case_insensitive(api_client, regular_user):
+    #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova; claim nosi ime iz baze
+    response = api_client.post(
+        "/api/token/", {"username": "REGULAR", "password": DEFAULT_PASSWORD}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert _claims(response.json()["access"])["username"] == "regular"
+
+
 @pytest.mark.parametrize(
     "username, password",
     [("regular", "pogresna-lozinka"), ("ne_postoji", DEFAULT_PASSWORD)],
@@ -220,11 +230,21 @@ def test_registration_cannot_create_admin_via_role_field(api_client):
     assert User.objects.get(username="novi").role == "REGULAR"
 
 
-def test_registration_with_existing_username_returns_409(api_client, regular_user):
-    response = api_client.post("/api/users/", _registration_payload(username="regular"), format="json")
+@pytest.mark.parametrize(
+    "username",
+    [
+        pytest.param("regular", id="isto"),
+        #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente
+        pytest.param("REGULAR", id="velika-slova"),
+        pytest.param("regulár", id="akcenat"),
+    ],
+)
+def test_registration_with_existing_username_returns_409(api_client, regular_user, username):
+    response = api_client.post("/api/users/", _registration_payload(username=username), format="json")
 
     assert response.status_code == 409
     assert User.objects.filter(username="regular").count() == 1
+    assert User.objects.count() == 1
 
 
 def test_registration_without_password_returns_400(api_client):

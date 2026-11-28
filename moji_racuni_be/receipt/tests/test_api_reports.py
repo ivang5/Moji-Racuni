@@ -95,6 +95,23 @@ def test_reports_filter_admin(admin_api_client, reports):
     assert _ids(by_receipt) == [r2.id]
 
 
+@pytest.mark.parametrize(
+    "params, expected",
+    [
+        pytest.param({"user": "OTHER"}, ["r3"], id="korisnik-velika-slova"),
+        pytest.param({"request": "POGREŠAN"}, ["r1", "r3"], id="prijava-velika-slova"),
+        pytest.param({"request": "pogresan"}, ["r1", "r3"], id="prijava-bez-dijakritika"),
+    ],
+)
+def test_reports_filter_admin_is_case_and_accent_insensitive(admin_api_client, reports, params, expected):
+    #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente (š = s)
+    by_name = dict(zip(["r1", "r2", "r3"], reports))
+
+    rows = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, **params}).json()["reports"]
+
+    assert _ids(rows) == [by_name[name].id for name in expected]
+
+
 def test_reports_filter_regular_cannot_filter_by_other_users(regular_client, reports):
     #* Za REGULAR se parametar user ignoriše, vide se samo sopstvene prijave
     rows = regular_client.get("/api/reports/filter/", {**FILTER_ALL, "user": "other"}).json()["reports"]

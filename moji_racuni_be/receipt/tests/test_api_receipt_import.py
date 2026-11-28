@@ -12,7 +12,7 @@ from company.tests.factories import CompanyFactory
 from moji_racuni_be import utils
 from receipt.models import Item, Receipt
 from receipt.tests.factories import ReceiptFactory, utc
-from receipt.tests.test_parser import SYNTHETIC_EXPECTED, build_synthetic_html
+from receipt.tests.test_parser import SYNTHETIC_EXPECTED, SYNTHETIC_JOURNAL, build_synthetic_html
 
 pytestmark = pytest.mark.django_db
 
@@ -80,6 +80,20 @@ def test_import_receipt_end_to_end(regular_client, regular_user, purs):
         ("test sok 1l", "KOM", 20, "120.00", "2.000"),
         ("test kesa", "KOM", 0, "5.00", "1.000"),
         ("test televizor", "KOM", 0, "1000.00", "1.000"),
+    ]
+
+
+def test_import_receipt_with_characters_outside_cp1250(regular_client, purs):
+    #* Baza je utf8mb4: naziv stavke se čuva bez gubitka i sa karakterima kojih nema u cp1250 (½, ñ, №, emoji)
+    journal = [line.replace("TEST KESA", "ČOKOLADA ½ MLEČNA Ñ № 🍫") for line in SYNTHETIC_JOURNAL]
+    purs.response.text = build_synthetic_html("\r\n", journal)
+
+    r = _import(regular_client)
+
+    assert r.items.status_code == 201
+    receipt = Receipt.objects.get(id=r.receipt.json()["id"])
+    assert list(receipt.item_set.order_by("id").values_list("name", flat=True)) == [
+        "test jabuke", "test sok 1l", "čokolada ½ mlečna ñ № 🍫", "test televizor",
     ]
 
 
