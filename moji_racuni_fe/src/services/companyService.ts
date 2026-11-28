@@ -98,22 +98,6 @@ const createCompanyService = (api: any, getResponse: any) => {
     return getResponse(response, data);
   };
 
-  const createCompany = async (url: string) => {
-    const { response, data } = await api("/api/companies/", {
-      method: "POST",
-      body: JSON.stringify({ url: url }),
-    });
-    return getResponse(response, data, 201);
-  };
-
-  const createCompanyUnit = async (url: string, company: string) => {
-    const { response, data } = await api("/api/company/units/", {
-      method: "POST",
-      body: JSON.stringify({ url: url, company: company }),
-    });
-    return getResponse(response, data, 201);
-  };
-
   const createCompanyType = async (type: any) => {
     const { response, data } = await api("/api/company/types/", {
       method: "POST",
@@ -176,8 +160,6 @@ const createCompanyService = (api: any, getResponse: any) => {
     getMostSpentTypesInfo,
     getMostVisitedTypesInfo,
     filterCompanies,
-    createCompany,
-    createCompanyUnit,
     createCompanyType,
     deleteCompanyType,
     changeCompanyImage,

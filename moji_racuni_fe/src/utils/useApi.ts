@@ -23,8 +23,7 @@ const useApi = () => {
     getReceipt,
     getLastReceipt,
     filterReceipts,
-    createReceipt,
-    createItems,
+    importReceipt,
     deleteReceipt,
   } = createReceiptService(api, getResponse);
 
@@ -51,8 +50,6 @@ const useApi = () => {
     getMostSpentTypesInfo,
     getMostVisitedTypesInfo,
     filterCompanies,
-    createCompany,
-    createCompanyUnit,
     createCompanyType,
     deleteCompanyType,
     changeCompanyImage,
@@ -160,50 +157,6 @@ const useApi = () => {
     return baseStats;
   };
 
-  const addFullReceipt = async (url: string) => {
-    const company = await createCompany(url);
-    if (
-      company === null ||
-      company === 404 ||
-      company === 409 ||
-      typeof company !== "object" ||
-      !("tin" in company)
-    ) {
-      return null;
-    }
-
-    const companyUnit = await createCompanyUnit(url, company.tin);
-    if (
-      companyUnit === null ||
-      companyUnit === 404 ||
-      companyUnit === 409 ||
-      typeof companyUnit !== "object" ||
-      !("id" in companyUnit)
-    ) {
-      return null;
-    }
-
-    const receipt = await createReceipt(url, companyUnit.id);
-    if (receipt === null) {
-      return null;
-    } else if (receipt === 409) {
-      return 409;
-    } else if (
-      receipt === 404 ||
-      typeof receipt !== "object" ||
-      !("id" in receipt)
-    ) {
-      return null;
-    }
-
-    const items = await createItems(url, receipt.id);
-    if (items === 404 || items === 409) {
-      return null;
-    }
-
-    return items;
-  };
-
   return {
     getReceipt,
     getLastReceipt,
@@ -237,7 +190,7 @@ const useApi = () => {
     filterReports,
     filterCompanies,
     filterUsers,
-    addFullReceipt,
+    importReceipt,
     createReport,
     createCompanyType,
     updateUser,

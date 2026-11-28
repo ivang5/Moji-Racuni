@@ -14,7 +14,7 @@ import useHomeBaseStatsQuery from "../hooks/queries/useHomeBaseStatsQuery";
 import useLastReceiptFullQuery from "../hooks/queries/useLastReceiptFullQuery";
 import useLastReportQuery from "../hooks/queries/useLastReportQuery";
 import useAddFullReceiptMutation from "../hooks/mutations/useAddFullReceiptMutation";
-import { ApiError } from "../api/errors";
+import { getReceiptImportErrorMessage } from "../utils/receiptImportErrors";
 import type {
   PercentageChanges,
   ReceiptInfoView,
@@ -134,14 +134,7 @@ const Home = () => {
     try {
       await addFullReceiptMutation.mutateAsync(form.receiptLink.value.trim());
     } catch (error) {
-      if (error instanceof ApiError && error.code === "CONFLICT") {
-        setReceiptLinkValid("Ovaj račun ste već uneli!");
-        return;
-      }
-
-      setReceiptLinkValid(
-        "Došlo je do greške, proverite da li ste uneli validan link i pokušajte ponovo!",
-      );
+      setReceiptLinkValid(getReceiptImportErrorMessage(error));
       return;
     }
 

@@ -10,14 +10,12 @@ from django.shortcuts import get_object_or_404
 from .serializers import CompanySerializer, CompanyUnitSerializer, CompanyTypeSerializer, CompanyImageSerializer
 from company.models import Company, CompanyUnit
 from moji_racuni_be import utils
-from moji_racuni_be.permissions import IsAdminRole, IsRegularRole
+from moji_racuni_be.permissions import IsAdminRole
 
 
 class CompanyViewSet(viewsets.ViewSet):
     def get_permissions(self):
-        #* Preduzeća se unose samo kroz unos računa (REGULAR); logo menja ADMIN
-        if self.action == 'create':
-            return [IsRegularRole()]
+        #* Preduzeća nastaju samo pri uvozu računa (POST /api/receipts/import/); logo menja ADMIN
         if self.action == 'change_img':
             return [IsAdminRole()]
         return super().get_permissions()
@@ -83,25 +81,6 @@ class CompanyViewSet(viewsets.ViewSet):
         }
         return Response(res)
 
-    def create(self, request):
-        companies = Company.objects.all()
-        #* U slučaju greške retrieve_* baca InvalidReceiptError (400) ili PursUnavailableError (502)
-        company = utils.retrieve_company(request.data.get('url'))
-        company_tin = company['tin']
-        for c in companies:
-            if c.tin == company_tin:
-                serializer = CompanySerializer(c, data=company)
-                if serializer.is_valid():
-                    serializer.save()
-                    return Response(serializer.data, status=status.HTTP_201_CREATED)
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-                    
-        serializer = CompanySerializer(data=company)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
     def retrieve(self, request, pk=None):
         queryset = Company.objects.all()
         company = get_object_or_404(queryset, pk=pk)
@@ -148,11 +127,6 @@ class CompanyViewSet(viewsets.ViewSet):
 
 
 class CompanyUnitViewSet(viewsets.ViewSet):
-    def get_permissions(self):
-        if self.action == 'create':
-            return [IsRegularRole()]
-        return super().get_permissions()
-
     def list(self, request):
         allUnits = CompanyUnit.objects.all()
         companyUnits = []
@@ -164,23 +138,6 @@ class CompanyUnitViewSet(viewsets.ViewSet):
                 companyUnits.append(unit)
         serializer = CompanyUnitSerializer(companyUnits, many=True)
         return Response(serializer.data)
-
-    def create(self, request):
-        companyUnits = CompanyUnit.objects.all()
-        companyUnit = utils.retrieve_company_unit(request.data.get('url'), request.data.get('company'))
-        for unit in companyUnits:
-            if unit.name == companyUnit["name"] and unit.address == companyUnit["address"] and unit.company.tin == companyUnit["company"]:
-                serializer = CompanyUnitSerializer(unit, data=companyUnit)
-                if serializer.is_valid():
-                    serializer.save()
-                    return Response(serializer.data, status=status.HTTP_201_CREATED)
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
-        serializer = CompanyUnitSerializer(data=companyUnit)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def retrieve(self, request, pk=None):
         queryset = CompanyUnit.objects.all()

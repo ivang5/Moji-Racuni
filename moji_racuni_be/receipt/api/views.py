@@ -1,6 +1,3 @@
-import datetime as dt
-from zoneinfo import ZoneInfo
-
 from rest_framework.response import Response
 from rest_framework import viewsets
 from rest_framework import status
@@ -8,7 +5,6 @@ from rest_framework.decorators import action
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from .serializers import (
     ItemSerializer,
     ReceiptSerializer,
@@ -17,18 +13,14 @@ from .serializers import (
     ReportSerializer,
 )
 from account.models import User
+from company.api.serializers import CompanySerializer, CompanyUnitSerializer
 from receipt.models import Receipt, Report
+from receipt.services.local_time import local_wall_time_now
 from receipt.services.plots import build_statistics_plots
+from receipt.services.purs.exceptions import ReceiptImportError
+from receipt.services.purs import importer
 from moji_racuni_be import utils
 from moji_racuni_be.permissions import IsAdminRole, IsRegularRole
-
-#* Vremena računa i prijava se čuvaju kao lokalno (srpsko) vreme označeno kao UTC: tako ih upisuje
-#* parser računa i tako ih FE prikazuje (dayjs.utc). Datum prijave koji postavlja server prati isto.
-LOCAL_TIME_ZONE = ZoneInfo("Europe/Belgrade")
-
-
-def _local_wall_time_now():
-    return timezone.now().astimezone(LOCAL_TIME_ZONE).replace(tzinfo=dt.timezone.utc, microsecond=0)
 
 
 def _is_admin(user):
@@ -54,11 +46,36 @@ def _get_or_404(queryset, pk):
 
 
 class ReceiptViewSet(viewsets.ViewSet):
+    #* Postavlja ga @action (ScopedRateThrottle ograničava samo akcije sa throttle_scope)
+    throttle_scope = None
+
     def get_permissions(self):
         #* Račune unose i poslednji račun gledaju samo REGULAR korisnici
-        if self.action in ('create', 'retrieve_last'):
+        if self.action in ('import_receipt', 'retrieve_last'):
             return [IsRegularRole()]
         return super().get_permissions()
+
+    @action(detail=False, methods=['post'], url_path='import', url_name='import', throttle_scope='receipt_import')
+    def import_receipt(self, request):
+        """
+        Uvoz računa sa linka iz QR koda: {"url": "https://suf.purs.gov.rs/v/?vl=..."}.
+        201 -> {receipt, items, unit, company}; greška -> {"code": "...", "detail": "..."}.
+        """
+        url = request.data.get('url') if hasattr(request.data, 'get') else None
+        try:
+            receipt = importer.import_receipt(request.user, url)
+        except ReceiptImportError as e:
+            return Response({'code': e.code, 'detail': e.detail}, status=e.status_code)
+        unit = receipt.companyUnit
+        return Response(
+            {
+                'receipt': ReceiptSerializer(receipt).data,
+                'items': ItemSerializer(receipt.item_set.order_by('id'), many=True).data,
+                'unit': CompanyUnitSerializer(unit).data,
+                'company': CompanySerializer(unit.company).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=False, url_path='total-spent', url_name='total-spent')
     def total_spent(self, request):
@@ -176,20 +193,6 @@ class ReceiptViewSet(viewsets.ViewSet):
             return Response(status=status.HTTP_400_BAD_REQUEST)
         return Response(build_statistics_plots(request.user, dateFrom, dateTo))
 
-    def create(self, request):
-        user = request.user
-        receipts = user.receipt_set.all()
-        receipt_link = request.data.get('url')
-        for receipt in receipts:
-            if (receipt.link == receipt_link):
-                return Response(status=status.HTTP_409_CONFLICT)
-        receipt = utils.retrieve_receipt(request.data.get('url'), request.data.get('companyUnit'), user.id)
-        serializer = ReceiptSerializer(data=receipt)
-        if serializer.is_valid():
-            serializer.save(user=user)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
     def retrieve(self, request, pk=None):
         receipt = _get_or_404(_visible_receipts(request.user), pk)
         serializer = ReceiptSerializer(receipt)
@@ -210,11 +213,6 @@ class ReceiptViewSet(viewsets.ViewSet):
 
 
 class ItemViewSet(viewsets.ViewSet):
-    def get_permissions(self):
-        if self.action == 'create':
-            return [IsRegularRole()]
-        return super().get_permissions()
-
     @action(detail=True, url_path='receipt', url_name='receipt')
     def all(self, request, pk=None):
         receipt = _get_or_404(_visible_receipts(request.user), pk)
@@ -248,21 +246,6 @@ class ItemViewSet(viewsets.ViewSet):
             return Response(most_items_on_receipt)
         except ValueError:
             return Response(status=status.HTTP_400_BAD_REQUEST)
-
-    def create(self, request):
-        #* Stavke se dodaju samo na sopstveni račun (tuđi -> 404, bez preuzimanja sa PURS-a)
-        receipt = _get_or_404(request.user.receipt_set, request.data.get('receipt'))
-        items = utils.retrieve_items(request.data.get('url'), receipt.id)
-        is_valid = True
-        for item in items:
-            serializer = ItemSerializer(data=item)
-            if serializer.is_valid():
-                serializer.save()
-            else:
-                is_valid = False
-        if is_valid:
-            return Response(items, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ReportViewSet(viewsets.ViewSet):
@@ -303,7 +286,7 @@ class ReportViewSet(viewsets.ViewSet):
     def create(self, request):
         serializer = ReportCreateSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        report = serializer.save(user=request.user, date=_local_wall_time_now())
+        report = serializer.save(user=request.user, date=local_wall_time_now())
         return Response(ReportSerializer(report).data, status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, pk=None):

@@ -43,8 +43,8 @@ def _item_payload(item, **overrides):
 # ----------------------------------------------------------
 
 def test_items_list_is_removed(admin_api_client, own_item):
-    #* Ruta postoji zbog POST (unos stavki), GET više nije dozvoljen
-    assert admin_api_client.get("/api/items/").status_code == 405
+    #* Ni POST više ne postoji (stavke se upisuju uvozom računa), pa ruta ne postoji
+    assert admin_api_client.get("/api/items/").status_code == 404
 
 
 @pytest.mark.parametrize("client_fixture", ["regular_client", "admin_api_client"])

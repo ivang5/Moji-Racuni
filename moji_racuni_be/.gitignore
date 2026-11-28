@@ -5,5 +5,5 @@ __pycache__
 .env
 # Snapshot-ovi stvarnih računa sa PURS-a (podaci o kupovini)
 receipt/tests/fixtures/*.html
-receipt/tests/fixtures/*.expected.json
+receipt/tests/fixtures/*.json
 media

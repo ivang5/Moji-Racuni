@@ -30,6 +30,8 @@ export interface Receipt {
   totalPrice: number;
   totalVat: number;
   link: string;
+  // PFR broj računa; null za račune unete pre nego što se čuvao
+  invoiceNumber: string | null;
 }
 
 export interface Item {
@@ -59,6 +61,14 @@ export interface CompanyUnit {
 export interface CompanyType {
   id: number;
   name: string;
+}
+
+// Odgovor POST /api/receipts/import/ (isti oblik kao "pun" račun na stranicama računa)
+export interface ReceiptImportResult {
+  receipt: Receipt;
+  items: Item[];
+  unit: CompanyUnit;
+  company: Company;
 }
 
 export interface Report {

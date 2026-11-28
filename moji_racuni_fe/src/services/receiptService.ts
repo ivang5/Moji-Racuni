@@ -1,3 +1,6 @@
+import { toApiError } from "../api/errors";
+import type { ReceiptImportResult } from "../types/models";
+
 const createReceiptService = (api: any, getResponse: any) => {
   const getReceipt = async (id: number) => {
     const { response, data } = await api(`/api/receipts/${id}/`);
@@ -27,20 +30,17 @@ const createReceiptService = (api: any, getResponse: any) => {
     return getResponse(response, data);
   };
 
-  const createReceipt = async (url: string, companyUnit: number) => {
-    const { response, data } = await api("/api/receipts/", {
+  // Uvoz računa sa linka iz QR koda: BE jednim preuzimanjem sa PURS-a upisuje preduzeće, prodajno
+  // mesto, račun i stavke. Greška nosi telo odgovora ({ code, detail }) u ApiError.details.
+  const importReceipt = async (url: string): Promise<ReceiptImportResult> => {
+    const { response, data } = await api("/api/receipts/import/", {
       method: "POST",
-      body: JSON.stringify({ url: url, companyUnit: companyUnit }),
+      body: JSON.stringify({ url: url }),
     });
-    return getResponse(response, data, 201);
-  };
-
-  const createItems = async (url: string, receipt: number) => {
-    const { response, data } = await api("/api/items/", {
-      method: "POST",
-      body: JSON.stringify({ url: url, receipt: receipt }),
-    });
-    return getResponse(response, data, 201);
+    if (response.status !== 201) {
+      throw toApiError(response.status, data, "Unable to import receipt.");
+    }
+    return data;
   };
 
   const deleteReceipt = async (id: number) => {
@@ -54,8 +54,7 @@ const createReceiptService = (api: any, getResponse: any) => {
     getReceipt,
     getLastReceipt,
     filterReceipts,
-    createReceipt,
-    createItems,
+    importReceipt,
     deleteReceipt,
   };
 };
