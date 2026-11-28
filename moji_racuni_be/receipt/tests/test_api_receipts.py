@@ -10,7 +10,7 @@ from receipt.tests.factories import ItemFactory, ReceiptFactory, utc
 
 pytestmark = pytest.mark.django_db
 
-SERIALIZED_RECEIPT_FIELDS = {"id", "date", "link", "totalPrice", "totalVat", "user", "companyUnit"}
+SERIALIZED_RECEIPT_FIELDS = {"id", "date", "link", "invoiceNumber", "totalPrice", "totalVat", "user", "companyUnit"}
 
 FILTER_ALL = {
     **PERIOD,
@@ -34,11 +34,12 @@ def _ids(rows):
 
 @pytest.mark.parametrize("client_fixture", ["regular_client", "admin_api_client"])
 def test_receipts_list_is_removed(request, client_fixture, regular_user):
-    #* Ranije je ADMIN ovde dobijao sve račune svih korisnika odjednom (bez paginacije)
+    #* Ranije je ADMIN ovde dobijao sve račune svih korisnika odjednom (bez paginacije). Ruta ne postoji
+    #* (404), jer se računi unose preko POST /api/receipts/import/
     client = request.getfixturevalue(client_fixture)
     ReceiptFactory(user=regular_user)
 
-    assert client.get("/api/receipts/").status_code == 405
+    assert client.get("/api/receipts/").status_code == 404
 
 
 # ----------------------------------------------------------
@@ -63,11 +64,12 @@ def test_receipts_filter_raw_row_shape(auth_client, stats_data):
 
     row = auth_client(d.alice).get("/api/receipts/filter/", FILTER_ALL).json()["receipts"][0]
 
-    #* Raw SQL: DECIMAL -> broj, datum bez vremenske zone
+    #* Raw SQL: DECIMAL -> broj, datum bez vremenske zone; r.* sadrži i invoiceNumber
     assert row == {
         "id": d.a1.id,
         "date": "2025-01-06T09:15:00",
         "link": d.a1.link,
+        "invoiceNumber": None,
         "companyUnit": d.u1.id,
         "user": d.alice.id,
         "totalPrice": 1000.0,
@@ -172,6 +174,7 @@ def test_receipt_retrieve_own(regular_client, regular_user):
         "id": receipt.id,
         "date": "2025-01-06T09:15:00Z",
         "link": receipt.link,
+        "invoiceNumber": None,
         "totalPrice": "1000.00",
         "totalVat": "90.91",
         "user": regular_user.id,

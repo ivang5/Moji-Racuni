@@ -115,7 +115,8 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
-    # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka).
+    # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka,
+    # uvoz računa, koji šalje zahtev PURS-u).
     # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa treba deljeni keš.
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.ScopedRateThrottle',
@@ -125,6 +126,7 @@ REST_FRAMEWORK = {
         'token_refresh': os.getenv('THROTTLE_TOKEN_REFRESH_RATE', '30/min'),
         'register': os.getenv('THROTTLE_REGISTER_RATE', '10/hour'),
         'password': os.getenv('THROTTLE_PASSWORD_RATE', '10/hour'),
+        'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
 }
 

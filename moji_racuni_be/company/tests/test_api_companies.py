@@ -35,10 +35,11 @@ def alice_client(auth_client, stats_data):
 # ----------------------------------------------------------
 
 def test_companies_list_is_removed(regular_client):
-    #* Lista svih preduzeća nije korišćena na FE (FE koristi /api/companies/filter/)
+    #* Lista svih preduzeća nije korišćena na FE (FE koristi /api/companies/filter/). Ruta ne postoji
+    #* (404), jer preduzeća nastaju samo uvozom računa (POST /api/receipts/import/)
     CompanyFactory(tin=100000001, name="Alfa Market")
 
-    assert regular_client.get("/api/companies/").status_code == 405
+    assert regular_client.get("/api/companies/").status_code == 404
 
 
 def test_companies_require_authentication(api_client, stats_data):

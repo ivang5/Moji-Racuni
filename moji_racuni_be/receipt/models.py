@@ -1,4 +1,3 @@
-from email.policy import default
 from django.db import models
 
 from account.models import User
@@ -11,7 +10,15 @@ class Receipt(models.Model):
     totalPrice = models.DecimalField(max_digits=9, decimal_places=2)
     totalVat = models.DecimalField(max_digits=9, decimal_places=2)
     companyUnit = models.ForeignKey(CompanyUnit, db_column='companyUnit', on_delete=models.SET_NULL, null=True)
-    
+    #* PFR broj računa (Затражио-Потписао-Бројач); NULL kod računa unetih pre nego što se čuvao
+    invoiceNumber = models.CharField(max_length=64, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            #* Korisnik isti račun unosi samo jednom; različiti korisnici mogu da unesu isti račun
+            models.UniqueConstraint(fields=['user', 'invoiceNumber'], name='receipt_unique_user_invoice_number'),
+        ]
+
 class Item(models.Model):
     class MeasurementUnit(models.TextChoices):
         KOM = "KOM"
@@ -19,6 +26,9 @@ class Item(models.Model):
         KG = "KG"
         L = "L"
         M = "M"
+        G = "G"
+        ML = "ML"
+        PAK = "PAK"
     class VatType(models.IntegerChoices):
         OPSTI = 20
         POSEBNI = 10

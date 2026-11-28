@@ -6,9 +6,9 @@ from receipt.models import Item, Receipt, Report
 class ReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = Receipt
-        fields = ['id', 'date', 'link', 'user', 'totalPrice', 'totalVat', 'companyUnit']
-        #* Vlasnik je uvek prijavljeni korisnik (postavlja ga view)
-        read_only_fields = ['user']
+        fields = ['id', 'date', 'link', 'invoiceNumber', 'user', 'totalPrice', 'totalVat', 'companyUnit']
+        #* Račun nastaje samo uvozom sa PURS-a (receipt/services/purs/importer.py)
+        read_only_fields = fields
 
 
 class ItemSerializer(serializers.ModelSerializer):
