@@ -21,7 +21,7 @@ def _validate_new_password(password, user):
 
 
 def _validate_unique_email(email, instance=None):
-    #* Baza koristi binarni collation (LIKE/iexact razlikuju velika i mala slova), zato LOWER()
+    #* Email je jedinstven bez obzira na velika i mala slova; LOWER() to obezbeđuje nezavisno od collation-a kolone
     users = User.objects.annotate(email_lower=Lower('email')).filter(email_lower=email.lower())
     if instance is not None:
         users = users.exclude(pk=instance.pk)

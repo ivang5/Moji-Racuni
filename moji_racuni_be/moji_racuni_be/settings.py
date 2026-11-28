@@ -199,6 +199,11 @@ WSGI_APPLICATION = 'moji_racuni_be.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/stable/ref/settings/#databases
 
+# Charset i collation baze (postojeću bazu na njih prebacuje migracija
+# receipt 0011_convert_database_to_utf8mb4). Poređenja ne razlikuju velika i mala slova ni akcente.
+_DB_CHARSET = 'utf8mb4'
+_DB_COLLATION = 'utf8mb4_unicode_ci'
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
@@ -207,11 +212,19 @@ DATABASES = {
         'PASSWORD': os.getenv('DB_PASSWORD', 'root'),
         'HOST': os.getenv('DB_HOST', 'localhost'),
         'PORT': os.getenv('DB_PORT', '3306'),
-        # Test baza (test_<NAME>) se pravi sa istim charset-om/collation-om kao glavna baza
-        # (vidi README.md), da bi se testovi ponašali isto kao aplikacija (npr. LIKE/LOWER pod cp1250_bin).
+        'OPTIONS': {
+            # Konekcija koristi isti collation kao kolone; inače bi MariaDB za literale i CAST(... AS CHAR)
+            # uzeo podrazumevani collation servera za utf8mb4 (može da se razlikuje od collation-a kolona).
+            'charset': _DB_CHARSET,
+            'collation': _DB_COLLATION,
+            # sql_mode ne zavisi od konfiguracije servera: podrazumevani mod MariaDB-a, uključujući
+            # strict mod (greška umesto tihog odsecanja ili gubitka podataka pri upisu).
+            'init_command': "SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
+        },
+        # Test baza (test_<NAME>) se pravi sa istim charset-om/collation-om kao glavna baza.
         'TEST': {
-            'CHARSET': os.getenv('DB_TEST_CHARSET', 'cp1250'),
-            'COLLATION': os.getenv('DB_TEST_COLLATION', 'cp1250_bin'),
+            'CHARSET': _DB_CHARSET,
+            'COLLATION': _DB_COLLATION,
         },
     }
 }

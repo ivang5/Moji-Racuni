@@ -86,6 +86,24 @@ def test_users_filter_by_username_and_ordering(admin_api_client):
     assert [u["username"] for u in response.json()["users"]] == ["marko", "marija"]
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({"username": "MAR"}, id="korisnicko-ime-velika-slova"),
+        pytest.param({"username": "márk"}, id="korisnicko-ime-akcenat"),
+        pytest.param({"email": "MARKO@EXAMPLE"}, id="email-velika-slova"),
+    ],
+)
+def test_users_filter_is_case_and_accent_insensitive(admin_api_client, params):
+    #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente
+    UserFactory(username="Marko", email="marko@example.com")
+    UserFactory(username="jovan", email="jovan@example.com")
+
+    response = admin_api_client.get("/api/users/filter/", {**FILTER_ALL, **params})
+
+    assert [u["username"] for u in response.json()["users"]] == ["Marko"]
+
+
 def test_users_filter_row_shape(admin_api_client, regular_user):
     row = admin_api_client.get("/api/users/filter/", FILTER_ALL).json()["users"][0]
 
