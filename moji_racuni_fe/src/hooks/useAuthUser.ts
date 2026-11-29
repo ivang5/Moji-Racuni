@@ -1,20 +1,18 @@
-import { useContext } from "react";
-import AuthContext from "../context/AuthContext";
+import useAuth from "./useAuth";
 
 const useAuthUser = () => {
-  const { user } = useContext(AuthContext);
-  const userRole = user?.role || null;
-  const userId = user?.user_id ? Number(user.user_id) : null;
-  const username = user?.username || "";
+  const { user } = useAuth();
+  const userRole = user?.role ?? null;
+  const userId = user ? Number(user.user_id) : null;
 
   return {
     user,
     userRole,
     userId,
-    username,
+    username: user?.username ?? "",
     isAdmin: userRole === "ADMIN",
     isRegular: userRole === "REGULAR",
-    isAuthenticated: Boolean(user),
+    isAuthenticated: user !== null,
   };
 };
 

@@ -1,82 +1,104 @@
-const createStatsService = (api: any, getResponse: any) => {
-  const getReceiptsByHour = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/hours-count/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+import { request } from "../api/http";
+import type {
+  BaseStats,
+  CompanyStat,
+  CompanyTypeStat,
+  DateRange,
+  MostItemsStats,
+  MostSpentInADayStats,
+  StatPlots,
+  TimeSeriesPoint,
+  TimeSeriesValue,
+  TimeUnit,
+  TotalSpentStats,
+  ValuableItem,
+  VisitedCompaniesStats,
+} from "../types/api";
 
-  const getReceiptsByWeekday = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/weekdays-count/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+export type TopOrder = "most-spent" | "most-visited";
 
-  const getReceiptsByMonth = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/months-count/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+export const getTotalSpent = (range: DateRange) =>
+  request<TotalSpentStats>("/api/receipts/total-spent/", {
+    query: { ...range },
+  });
 
-  const getSpentByHour = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/hours-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+export const getMostSpentInADay = (range: DateRange) =>
+  request<MostSpentInADayStats>("/api/receipts/most-spent-day/", {
+    query: { ...range },
+  });
 
-  const getSpentByWeekday = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/weekdays-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+/** Broj računa ili potrošnja po satima, danima u nedelji ili mesecima. */
+export const getTimeSeries = (
+  unit: TimeUnit,
+  value: TimeSeriesValue,
+  range: DateRange,
+) =>
+  request<TimeSeriesPoint[]>(`/api/receipts/${unit}-${value}/`, {
+    query: { ...range },
+  });
 
-  const getSpentByMonth = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/months-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}/`,
-    );
-    return getResponse(response, data);
-  };
+export const getVisitedCompanies = (range: DateRange) =>
+  request<VisitedCompaniesStats>("/api/companies/visited/", {
+    query: { ...range },
+  });
 
-  const getTotalSpent = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/total-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}`,
-    );
-    return getResponse(response, data);
-  };
+export const getTopCompanies = (
+  order: TopOrder,
+  range: DateRange,
+  limit: number,
+) =>
+  request<CompanyStat[]>(`/api/companies/${order}/`, {
+    query: { ...range, limit },
+  });
 
-  const getMostSpentInADay = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/receipts/most-spent-day/?dateFrom=${dateFrom}&dateTo=${dateTo}`,
-    );
-    return getResponse(response, data);
-  };
+/** Tipovi preduzeća su lični; za ADMIN-a je lista prazna. */
+export const getTopCompanyTypes = (
+  order: TopOrder,
+  range: DateRange,
+  limit: number,
+) =>
+  request<CompanyTypeStat[]>(`/api/company/types/${order}/`, {
+    query: { ...range, limit },
+  });
 
-  const getStatPlots = async (
-    dateFrom: string,
-    dateTo: string,
-    limit: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/receipts/plot/?dateFrom=${dateFrom}&dateTo=${dateTo}&limit=${limit}`,
-    );
-    return getResponse(response, data);
-  };
+export const getMostValuableItems = (range: DateRange, limit: number) =>
+  request<ValuableItem[]>("/api/items/most-valuable/", {
+    query: { ...range, limit },
+  });
+
+export const getMostItems = (range: DateRange) =>
+  request<MostItemsStats>("/api/items/most-items/", { query: { ...range } });
+
+/** PNG grafikoni za PDF (crta ih BE). */
+export const getStatPlots = (range: DateRange, limit: number) =>
+  request<StatPlots>("/api/receipts/plot/", { query: { ...range, limit } });
+
+export const getBaseStats = async (
+  range: DateRange,
+  limit: number,
+): Promise<BaseStats> => {
+  const [
+    totalSpent,
+    visitedCompaniesInfo,
+    mostVisitedCompaniesInfo,
+    mostValuableItems,
+    mostItems,
+    mostSpentInADay,
+  ] = await Promise.all([
+    getTotalSpent(range),
+    getVisitedCompanies(range),
+    getTopCompanies("most-visited", range, limit),
+    getMostValuableItems(range, limit),
+    getMostItems(range),
+    getMostSpentInADay(range),
+  ]);
 
   return {
-    getReceiptsByHour,
-    getReceiptsByWeekday,
-    getReceiptsByMonth,
-    getSpentByHour,
-    getSpentByWeekday,
-    getSpentByMonth,
-    getTotalSpent,
-    getMostSpentInADay,
-    getStatPlots,
+    totalSpent,
+    visitedCompaniesInfo,
+    mostVisitedCompaniesInfo,
+    mostValuableItems,
+    mostItems,
+    mostSpentInADay,
   };
 };
-
-export default createStatsService;

@@ -9,40 +9,11 @@ import {
 } from "@react-pdf/renderer";
 import { formatPrice, dateFormatter } from "../utils/utils";
 import Logo from "../icons/logo/Logo_bg_color.png";
-import type { BaseStatsView, StatPlotsView } from "../types/viewModels";
-
-type ReviewBaseStats = BaseStatsView & {
-  totalSpent: {
-    receiptsCount: number;
-    mostSpentReceipt: number;
-    avgSpentReceipt: number;
-    totalSpent: number;
-    totalSpentVat: number;
-  };
-  mostSpentInADay: {
-    mostSpent: number;
-  };
-  MostVisitedCompaniesInfo: Array<{
-    companyName: string;
-  }>;
-  visitedCompaniesInfo: {
-    companyCount: number;
-    unitCount: number;
-  };
-  mostValuableItems: Array<{
-    name: string;
-  }>;
-  mostItems: {
-    mostItems: number;
-    avgItems: number;
-  };
-};
-
-type ReviewStatPlots = Required<StatPlotsView>;
+import type { BaseStats, StatPlots } from "../types/api";
 
 type ReviewProps = {
-  statPlots: ReviewStatPlots;
-  baseStats: ReviewBaseStats;
+  statPlots: StatPlots;
+  baseStats: BaseStats;
   fromDate: Date | string;
   toDate: Date | string;
   showCompanyTypes: boolean;
@@ -186,8 +157,8 @@ const Review = ({
   toDate,
   showCompanyTypes,
 }: ReviewProps) => {
-  const topVisitedCompany = baseStats.MostVisitedCompaniesInfo?.[0];
-  const topValuableItem = baseStats.mostValuableItems?.[0];
+  const topVisitedCompany = baseStats.mostVisitedCompaniesInfo[0];
+  const topValuableItem = baseStats.mostValuableItems[0];
 
   return (
     <Document>
@@ -380,7 +351,7 @@ const Review = ({
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Prosečan broj stavki na računu</Text>
             <Text style={styles.infoVal}>
-              {Math.round(baseStats.mostItems.avgItems)}
+              {Math.round(baseStats.mostItems.avgItems ?? 0)}
             </Text>
           </View>
         </View>

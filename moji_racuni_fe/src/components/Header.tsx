@@ -1,21 +1,31 @@
-import { useCallback, useContext, useState } from "react";
-import { useEffect } from "react";
-import { Link } from "react-router";
-import { capitalize, getPageFromPathname } from "../utils/utils";
-import AuthContext from "../context/AuthContext";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
+import { capitalize } from "../utils/utils";
+import useAuth from "../hooks/useAuth";
 import useAuthUser from "../hooks/useAuthUser";
 import Logo from "../icons/logo/Logo_bg_color.svg";
 
 type HeaderPage =
   "Home" | "Stats" | "Receipts" | "Companies" | "Users" | "Reports" | "Profile";
 
+// Prijave REGULAR korisnika su deo profila ("Moje prijave"), pa je tada aktivan Profil
+const getActivePage = (pathname: string, isRegular: boolean): HeaderPage => {
+  if (pathname === "/statistika") return "Stats";
+  if (pathname.startsWith("/racuni")) return "Receipts";
+  if (pathname.startsWith("/preduzeca")) return "Companies";
+  if (pathname.startsWith("/korisnici")) return "Users";
+  if (pathname.startsWith("/prijave")) return isRegular ? "Profile" : "Reports";
+  if (pathname === "/profil") return "Profile";
+  return "Home";
+};
+
 const Header = () => {
-  const { logoutUser } = useContext(AuthContext);
-  const { userRole, username, isAuthenticated } = useAuthUser();
+  const { logout } = useAuth();
+  const { userRole, username, isRegular, isAuthenticated } = useAuthUser();
+  const { pathname } = useLocation();
   const [mobileNav, setMobileNav] = useState(false);
-  const [activePage, setActivePage] = useState<HeaderPage>("Home");
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const currentPath = window.location.pathname;
+  const activePage = getActivePage(pathname, isRegular);
 
   const handleMouseClick = useCallback((e: MouseEvent) => {
     const targetClassName =
@@ -32,42 +42,10 @@ const Header = () => {
   }, []);
 
   useEffect(() => {
-    const pathname = window.location.pathname;
-    const page = getPageFromPathname(pathname);
-    setActivePage(page as HeaderPage);
-
     window.addEventListener("click", handleMouseClick);
 
     return () => window.removeEventListener("click", handleMouseClick);
   }, [handleMouseClick]);
-
-  useEffect(() => {
-    switch (currentPath) {
-      case "/":
-        setActivePage("Home");
-        break;
-      case "/statistika":
-        setActivePage("Stats");
-        break;
-      case currentPath.startsWith("/racuni") ? currentPath : "":
-        setActivePage("Receipts");
-        break;
-      case currentPath.startsWith("/preduzeca") ? currentPath : "":
-        setActivePage("Companies");
-        break;
-      case currentPath.startsWith("/korisnici") ? currentPath : "":
-        setActivePage("Users");
-        break;
-      case currentPath.startsWith("/prijave") ? currentPath : "":
-        setActivePage(userRole === "REGULAR" ? "Profile" : "Reports");
-        break;
-      case "/profil":
-        setActivePage("Profile");
-        break;
-      default:
-        setActivePage("Home");
-    }
-  }, [currentPath, userRole]);
 
   const toggleMobileNav = () => {
     setMobileNav(!mobileNav);
@@ -75,7 +53,7 @@ const Header = () => {
 
   return (
     <>
-      {currentPath !== "/prijava" && isAuthenticated && (
+      {pathname !== "/prijava" && isAuthenticated && (
         <div>
           <header className={mobileNav ? "header header--active" : "header"}>
             <div className="nav__wrapper py-1 px-2">
@@ -85,7 +63,6 @@ const Header = () => {
                     className="nav__logo"
                     to="/"
                     onClick={() => {
-                      setActivePage("Home");
                       setDropdownOpen(false);
                     }}
                   >
@@ -111,7 +88,6 @@ const Header = () => {
                       data-content="Početna"
                       to="/"
                       onClick={() => {
-                        setActivePage("Home");
                         setDropdownOpen(false);
                       }}
                     >
@@ -128,7 +104,6 @@ const Header = () => {
                       data-content="Statistika"
                       to="/statistika"
                       onClick={() => {
-                        setActivePage("Stats");
                         setDropdownOpen(false);
                       }}
                     >
@@ -145,7 +120,6 @@ const Header = () => {
                       data-content="Računi"
                       to="/racuni"
                       onClick={() => {
-                        setActivePage("Receipts");
                         setDropdownOpen(false);
                       }}
                     >
@@ -162,7 +136,6 @@ const Header = () => {
                       data-content="Preduzeća"
                       to="/preduzeca"
                       onClick={() => {
-                        setActivePage("Companies");
                         setDropdownOpen(false);
                       }}
                     >
@@ -180,7 +153,6 @@ const Header = () => {
                         data-content="Korisnici"
                         to="/korisnici"
                         onClick={() => {
-                          setActivePage("Users");
                           setDropdownOpen(false);
                         }}
                       >
@@ -199,7 +171,6 @@ const Header = () => {
                         data-content="Prijave"
                         to="/prijave"
                         onClick={() => {
-                          setActivePage("Reports");
                           setDropdownOpen(false);
                         }}
                       >
@@ -236,7 +207,6 @@ const Header = () => {
                       className="nav__dropdown-item"
                       to="/profil"
                       onClick={() => {
-                        setActivePage("Profile");
                         setDropdownOpen(false);
                       }}
                     >
@@ -246,9 +216,8 @@ const Header = () => {
                     <div
                       className="nav__dropdown-item"
                       onClick={() => {
-                        logoutUser();
+                        logout();
                         setDropdownOpen(false);
-                        setActivePage("Home");
                       }}
                     >
                       Odjavi se
@@ -274,7 +243,6 @@ const Header = () => {
                   data-content="Početna"
                   to="/"
                   onClick={() => {
-                    setActivePage("Home");
                     toggleMobileNav();
                   }}
                 >
@@ -291,7 +259,6 @@ const Header = () => {
                   data-content="Statistika"
                   to="/statistika"
                   onClick={() => {
-                    setActivePage("Stats");
                     toggleMobileNav();
                   }}
                 >
@@ -308,7 +275,6 @@ const Header = () => {
                   data-content="Računi"
                   to="/racuni"
                   onClick={() => {
-                    setActivePage("Receipts");
                     toggleMobileNav();
                   }}
                 >
@@ -325,7 +291,6 @@ const Header = () => {
                   data-content="Preduzeća"
                   to="/preduzeca"
                   onClick={() => {
-                    setActivePage("Companies");
                     toggleMobileNav();
                   }}
                 >
@@ -343,7 +308,6 @@ const Header = () => {
                     data-content="Korisnici"
                     to="/korisnici"
                     onClick={() => {
-                      setActivePage("Users");
                       toggleMobileNav();
                     }}
                   >
@@ -362,7 +326,6 @@ const Header = () => {
                     data-content="Prijave"
                     to="/prijave"
                     onClick={() => {
-                      setActivePage("Reports");
                       toggleMobileNav();
                     }}
                   >
@@ -393,7 +356,6 @@ const Header = () => {
                     <Link
                       className="mobile-nav__dropdown-item"
                       onClick={() => {
-                        setActivePage("Profile");
                         toggleMobileNav();
                       }}
                       to="/profil"
@@ -403,9 +365,8 @@ const Header = () => {
                     <div
                       className="mobile-nav__dropdown-item"
                       onClick={() => {
-                        logoutUser();
+                        logout();
                         setDropdownOpen(false);
-                        setActivePage("Home");
                       }}
                     >
                       Odjavi se

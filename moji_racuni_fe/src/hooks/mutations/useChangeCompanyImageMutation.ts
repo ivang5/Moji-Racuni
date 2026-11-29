@@ -1,26 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../../api/errors";
+import { changeCompanyImage } from "../../services/companyService";
 import { companyKeys } from "../../services/queryKeys";
-import useApi from "../../utils/useApi";
 
-type ChangeCompanyImagePayload = {
-  tin: string;
-  image: File;
-};
-
+// Greške (npr. 400 za nedozvoljen format ili veličinu slike) su u ApiError.details.img
 const useChangeCompanyImageMutation = () => {
-  const api = useApi();
   const queryClient = useQueryClient();
 
-  return useMutation<unknown, ApiError, ChangeCompanyImagePayload>({
-    // Greške (npr. 400 za nedozvoljen format ili veličinu slike) baca api.changeCompanyImage
-    mutationFn: async ({ tin, image }) =>
-      await api.changeCompanyImage(tin, image),
-    onSuccess: (_, payload) => {
+  return useMutation({
+    mutationFn: ({ tin, image }: { tin: number; image: File }) =>
+      changeCompanyImage(tin, image),
+    onSuccess: (_, { tin }) => {
       queryClient.invalidateQueries({ queryKey: companyKeys.lists() });
-      queryClient.invalidateQueries({
-        queryKey: companyKeys.detail(payload.tin),
-      });
+      queryClient.invalidateQueries({ queryKey: companyKeys.detail(tin) });
     },
   });
 };

@@ -1,5 +1,5 @@
 import { dateFormatter } from "../utils/utils";
-import type { User as UserModel } from "../types/models";
+import type { User as UserModel } from "../types/api";
 
 type UserProps = {
   userInfo: UserModel;

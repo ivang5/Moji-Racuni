@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
@@ -12,11 +13,10 @@ if (!rootElement) {
   throw new Error("Root element with id 'root' is missing.");
 }
 
-const root = ReactDOM.createRoot(rootElement);
-root.render(
-  //<React.StrictMode>
-  <QueryClientProvider client={queryClient}>
-    <App />
-  </QueryClientProvider>,
-  //</React.StrictMode>
+ReactDOM.createRoot(rootElement).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </StrictMode>,
 );

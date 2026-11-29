@@ -1,47 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { TypeAnimation } from "react-type-animation";
 import DatePicker from "react-datepicker";
 import {
-  countReceipts,
   dateBEFormatter,
-  getSpendingsPieFormatData,
-  getVisitsPieFormatData,
-  getHoursFromNumbers,
-  getMonthsFromNumbers,
+  formatPrice,
   getTenYearsAgo,
   getTomorrow,
-  getWeekdaysFromNumbers,
-  sumSpendings,
-  isChartEmpty,
-  getMostValItemsFormat,
-  formatPrice,
+  toPieChartData,
+  toTimeSeriesChartData,
 } from "../utils/utils";
 import Chart from "../components/Chart";
+import Spinner from "../components/Spinner";
+import Toast from "../components/Toast";
 import InfoIcon from "../icons/info-icon.png";
 import { downloadBlob } from "../utils/downloadBlob";
-import type {
-  BaseStatsView,
-  ChartBarPoint,
-  ChartPiePoint,
-  StatPlotsView,
-} from "../types/viewModels";
-import useStatisticsBaseStatsQuery from "../hooks/queries/useStatisticsBaseStatsQuery";
-import useStatisticsTotalSpentQuery from "../hooks/queries/useStatisticsTotalSpentQuery";
-import useStatisticsReceiptsByHourQuery from "../hooks/queries/useStatisticsReceiptsByHourQuery";
-import useStatisticsReceiptsByWeekdayQuery from "../hooks/queries/useStatisticsReceiptsByWeekdayQuery";
-import useStatisticsReceiptsByMonthQuery from "../hooks/queries/useStatisticsReceiptsByMonthQuery";
-import useStatisticsSpentByHourQuery from "../hooks/queries/useStatisticsSpentByHourQuery";
-import useStatisticsSpentByWeekdayQuery from "../hooks/queries/useStatisticsSpentByWeekdayQuery";
-import useStatisticsSpentByMonthQuery from "../hooks/queries/useStatisticsSpentByMonthQuery";
-import useStatisticsMostSpentCompaniesQuery from "../hooks/queries/useStatisticsMostSpentCompaniesQuery";
-import useStatisticsMostVisitedCompaniesQuery from "../hooks/queries/useStatisticsMostVisitedCompaniesQuery";
-import useStatisticsMostSpentTypesQuery from "../hooks/queries/useStatisticsMostSpentTypesQuery";
-import useStatisticsMostVisitedTypesQuery from "../hooks/queries/useStatisticsMostVisitedTypesQuery";
-import useStatisticsMostValuableItemsQuery from "../hooks/queries/useStatisticsMostValuableItemsQuery";
-import useStatisticsPlotsQuery from "../hooks/queries/useStatisticsPlotsQuery";
+import { getStatPlots } from "../services/statsService";
+import { statsKeys } from "../services/queryKeys";
+import type { PdfWorkerRequest, PdfWorkerResponse } from "../workers/WorkerPDF";
+import useBaseStatsQuery from "../hooks/queries/useBaseStatsQuery";
+import useStatisticsTimeSeriesQuery from "../hooks/queries/useStatisticsTimeSeriesQuery";
+import {
+  useStatisticsMostValuableItemsQuery,
+  useStatisticsTopCompaniesQuery,
+  useStatisticsTopCompanyTypesQuery,
+} from "../hooks/queries/useStatisticsTopQueries";
 import useAuthUser from "../hooks/useAuthUser";
+import useToast from "../hooks/useToast";
 
-const pdfBlobCache = new Map<string, Blob>();
+// Broj stavki na grafikonima u PDF-u
+const PDF_PLOTS_LIMIT = 10;
 
 const Statistics = () => {
   const [showSpendings, setShowSpendings] = useState(true);
@@ -51,9 +39,11 @@ const Statistics = () => {
   const [fromDate, setFromDate] = useState(getTenYearsAgo());
   const [toDate, setToDate] = useState(getTomorrow());
   const [searchOpen, setSearchOpen] = useState(false);
-  const [PDFBlob, setPDFBlob] = useState<Blob | null>(null);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
   const workerRef = useRef<Worker | null>(null);
-  const pendingPdfKeyRef = useRef<string | null>(null);
+  const lastPdfRef = useRef<{ key: string; blob: Blob } | null>(null);
+  const queryClient = useQueryClient();
+  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
   const fromDateStr = dateBEFormatter(fromDate);
   const toDateStr = dateBEFormatter(toDate);
 
@@ -62,242 +52,198 @@ const Statistics = () => {
     [fromDateStr, toDateStr],
   );
 
-  const baseStatsQuery = useStatisticsBaseStatsQuery(dateParams);
-  const totalSpentQuery = useStatisticsTotalSpentQuery(dateParams);
-  const receiptsByHourQuery = useStatisticsReceiptsByHourQuery(dateParams);
-  const receiptsByWeekdayQuery =
-    useStatisticsReceiptsByWeekdayQuery(dateParams);
-  const receiptsByMonthQuery = useStatisticsReceiptsByMonthQuery(dateParams);
-  const spentByHourQuery = useStatisticsSpentByHourQuery(dateParams);
-  const spentByWeekdayQuery = useStatisticsSpentByWeekdayQuery(dateParams);
-  const spentByMonthQuery = useStatisticsSpentByMonthQuery(dateParams);
-  const mostSpentCompaniesQuery =
-    useStatisticsMostSpentCompaniesQuery(dateParams);
-  const mostVisitedCompaniesQuery =
-    useStatisticsMostVisitedCompaniesQuery(dateParams);
+  const baseStatsQuery = useBaseStatsQuery(dateParams);
+  const receiptsByHourQuery = useStatisticsTimeSeriesQuery(
+    "hours",
+    "count",
+    dateParams,
+  );
+  const receiptsByWeekdayQuery = useStatisticsTimeSeriesQuery(
+    "weekdays",
+    "count",
+    dateParams,
+  );
+  const receiptsByMonthQuery = useStatisticsTimeSeriesQuery(
+    "months",
+    "count",
+    dateParams,
+  );
+  const spentByHourQuery = useStatisticsTimeSeriesQuery(
+    "hours",
+    "spent",
+    dateParams,
+  );
+  const spentByWeekdayQuery = useStatisticsTimeSeriesQuery(
+    "weekdays",
+    "spent",
+    dateParams,
+  );
+  const spentByMonthQuery = useStatisticsTimeSeriesQuery(
+    "months",
+    "spent",
+    dateParams,
+  );
+  const mostSpentCompaniesQuery = useStatisticsTopCompaniesQuery(
+    "most-spent",
+    dateParams,
+  );
+  const mostVisitedCompaniesQuery = useStatisticsTopCompaniesQuery(
+    "most-visited",
+    dateParams,
+  );
   // Tipovi preduzeća su lični (ADMIN ih nema), pa se ADMIN-u ta sekcija ne prikazuje ni u PDF-u
   const { isAdmin } = useAuthUser();
-  const mostSpentTypesQuery = useStatisticsMostSpentTypesQuery(
+  const mostSpentTypesQuery = useStatisticsTopCompanyTypesQuery(
+    "most-spent",
     dateParams,
     !isAdmin,
   );
-  const mostVisitedTypesQuery = useStatisticsMostVisitedTypesQuery(
+  const mostVisitedTypesQuery = useStatisticsTopCompanyTypesQuery(
+    "most-visited",
     dateParams,
     !isAdmin,
   );
   const mostValuableItemsQuery =
     useStatisticsMostValuableItemsQuery(dateParams);
-  const statPlotsQuery = useStatisticsPlotsQuery(dateParams);
 
-  const baseStats = useMemo(
-    () => (baseStatsQuery.data || {}) as BaseStatsView,
-    [baseStatsQuery.data],
+  const baseStats = baseStatsQuery.data;
+  const totalSpent = baseStats?.totalSpent.totalSpent ?? 0;
+  const receiptsCount = baseStats?.totalSpent.receiptsCount ?? 0;
+
+  const receiptsByHour = toTimeSeriesChartData(
+    receiptsByHourQuery.data ?? [],
+    "hours",
+    "count",
   );
-  const receiptsInfo = totalSpentQuery.data || {};
-  const statPlots = useMemo(
-    () => (statPlotsQuery.data || {}) as StatPlotsView,
-    [statPlotsQuery.data],
+  const receiptsByWeekday = toTimeSeriesChartData(
+    receiptsByWeekdayQuery.data ?? [],
+    "weekdays",
+    "count",
   );
-  const plotsLoading = statPlotsQuery.isLoading || statPlotsQuery.isFetching;
-  const pdfCacheKey = useMemo(
-    () =>
-      [
+  const receiptsByMonth = toTimeSeriesChartData(
+    receiptsByMonthQuery.data ?? [],
+    "months",
+    "count",
+  );
+  const spentByHour = toTimeSeriesChartData(
+    spentByHourQuery.data ?? [],
+    "hours",
+    "spent",
+  );
+  const spentByWeekday = toTimeSeriesChartData(
+    spentByWeekdayQuery.data ?? [],
+    "weekdays",
+    "spent",
+  );
+  const spentByMonth = toTimeSeriesChartData(
+    spentByMonthQuery.data ?? [],
+    "months",
+    "spent",
+  );
+  const mostSpentCompanies = toPieChartData(
+    mostSpentCompaniesQuery.data ?? [],
+    (row) => row.companyName,
+    (row) => row.priceSum,
+    totalSpent,
+  );
+  const mostVisitedCompanies = toPieChartData(
+    mostVisitedCompaniesQuery.data ?? [],
+    (row) => row.companyName,
+    (row) => row.receiptCount,
+    receiptsCount,
+  );
+  const mostSpentTypes = toPieChartData(
+    mostSpentTypesQuery.data ?? [],
+    (row) => row.companyType,
+    (row) => row.priceSum,
+    totalSpent,
+  );
+  const mostVisitedTypes = toPieChartData(
+    mostVisitedTypesQuery.data ?? [],
+    (row) => row.companyType,
+    (row) => row.receiptCount,
+    receiptsCount,
+  );
+  const mostValuableItems = (mostValuableItemsQuery.data ?? []).map((item) => ({
+    name: item.name,
+    price: item.price,
+  }));
+
+  // PDF sadrži sekciju tipova samo ako korisnik ima tipove sa računima u periodu
+  const pdfReady =
+    baseStatsQuery.isSuccess && (isAdmin || !mostSpentTypesQuery.isPending);
+
+  // Worker se pravi pri prvom preuzimanju i gasi pri napuštanju stranice
+  useEffect(
+    () => () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    },
+    [],
+  );
+
+  const renderPdf = (payload: PdfWorkerRequest) =>
+    new Promise<Blob>((resolve, reject) => {
+      workerRef.current ??= new Worker(
+        new URL("../workers/WorkerPDF.ts", import.meta.url),
+        { type: "module" },
+      );
+      const worker = workerRef.current;
+      worker.onmessage = (e: MessageEvent<PdfWorkerResponse>) => {
+        if (e.data.ok) {
+          resolve(e.data.blob);
+        } else {
+          reject(new Error(e.data.error));
+        }
+      };
+      worker.onerror = () => reject(new Error("PDF worker failed."));
+      worker.postMessage(payload);
+    });
+
+  // PDF se pravi tek na zahtev; isti period i isti podaci daju već napravljen PDF
+  const downloadPdf = async () => {
+    if (!baseStats) {
+      return;
+    }
+
+    setPdfGenerating(true);
+    try {
+      const statPlots = await queryClient.fetchQuery({
+        queryKey: statsKeys.plots(dateParams, PDF_PLOTS_LIMIT),
+        queryFn: () => getStatPlots(dateParams, PDF_PLOTS_LIMIT),
+      });
+      const key = [
         fromDateStr,
         toDateStr,
-        String(baseStatsQuery.dataUpdatedAt),
-        String(statPlotsQuery.dataUpdatedAt),
-        String(mostSpentTypesQuery.dataUpdatedAt),
-        String(totalSpentQuery.dataUpdatedAt),
-      ].join("|"),
-    [
-      fromDateStr,
-      toDateStr,
-      baseStatsQuery.dataUpdatedAt,
-      statPlotsQuery.dataUpdatedAt,
-      mostSpentTypesQuery.dataUpdatedAt,
-      totalSpentQuery.dataUpdatedAt,
-    ],
-  );
+        baseStatsQuery.dataUpdatedAt,
+        mostSpentTypesQuery.dataUpdatedAt,
+        queryClient.getQueryState(statsKeys.plots(dateParams, PDF_PLOTS_LIMIT))
+          ?.dataUpdatedAt,
+      ].join("|");
 
-  const receiptsByHour = useMemo(() => {
-    const source = receiptsByHourQuery.data || [];
-    if (isChartEmpty(source, "count")) {
-      return [];
-    }
-
-    return getHoursFromNumbers(source, "count") as ChartBarPoint[];
-  }, [receiptsByHourQuery.data]);
-
-  const receiptsByWeekday = useMemo(() => {
-    const source = receiptsByWeekdayQuery.data || [];
-    if (isChartEmpty(source, "count")) {
-      return [];
-    }
-
-    return getWeekdaysFromNumbers(source, "count") as ChartBarPoint[];
-  }, [receiptsByWeekdayQuery.data]);
-
-  const receiptsByMonth = useMemo(() => {
-    const source = receiptsByMonthQuery.data || [];
-    if (isChartEmpty(source, "count")) {
-      return [];
-    }
-
-    return getMonthsFromNumbers(source, "count") as ChartBarPoint[];
-  }, [receiptsByMonthQuery.data]);
-
-  const spentByHour = useMemo(() => {
-    const source = spentByHourQuery.data || [];
-    if (isChartEmpty(source, "spent")) {
-      return [];
-    }
-
-    return getHoursFromNumbers(source, "spent") as ChartBarPoint[];
-  }, [spentByHourQuery.data]);
-
-  const spentByWeekday = useMemo(() => {
-    const source = spentByWeekdayQuery.data || [];
-    if (isChartEmpty(source, "spent")) {
-      return [];
-    }
-
-    return getWeekdaysFromNumbers(source, "spent") as ChartBarPoint[];
-  }, [spentByWeekdayQuery.data]);
-
-  const spentByMonth = useMemo(() => {
-    const source = spentByMonthQuery.data || [];
-    if (isChartEmpty(source, "spent")) {
-      return [];
-    }
-
-    return getMonthsFromNumbers(source, "spent") as ChartBarPoint[];
-  }, [spentByMonthQuery.data]);
-
-  const mostSpentCompanies = useMemo(() => {
-    const source = mostSpentCompaniesQuery.data || [];
-    if (!Array.isArray(source) || source.length === 0) {
-      return [];
-    }
-
-    const formatted = getSpendingsPieFormatData(
-      source,
-      true,
-    ) as ChartPiePoint[];
-    formatted.push({
-      id: "Ostalo",
-      value: Number(receiptsInfo.totalSpent || 0) - sumSpendings(formatted),
-    });
-    return formatted;
-  }, [mostSpentCompaniesQuery.data, receiptsInfo.totalSpent]);
-
-  const mostVisitedCompanies = useMemo(() => {
-    const source = mostVisitedCompaniesQuery.data || [];
-    if (!Array.isArray(source) || source.length === 0) {
-      return [];
-    }
-
-    const formatted = getVisitsPieFormatData(source, true) as ChartPiePoint[];
-    formatted.push({
-      id: "Ostalo",
-      value: Number(receiptsInfo.receiptsCount || 0) - countReceipts(formatted),
-    });
-    return formatted;
-  }, [mostVisitedCompaniesQuery.data, receiptsInfo.receiptsCount]);
-
-  const mostSpentTypes = useMemo(() => {
-    const source = mostSpentTypesQuery.data || [];
-    if (!Array.isArray(source) || source.length === 0) {
-      return [];
-    }
-
-    const formatted = getSpendingsPieFormatData(
-      source,
-      false,
-    ) as ChartPiePoint[];
-    formatted.push({
-      id: "Ostalo",
-      value: Number(receiptsInfo.totalSpent || 0) - sumSpendings(formatted),
-    });
-    return formatted;
-  }, [mostSpentTypesQuery.data, receiptsInfo.totalSpent]);
-
-  const mostVisitedTypes = useMemo(() => {
-    const source = mostVisitedTypesQuery.data || [];
-    if (!Array.isArray(source) || source.length === 0) {
-      return [];
-    }
-
-    const formatted = getVisitsPieFormatData(source, false) as ChartPiePoint[];
-    formatted.push({
-      id: "Ostalo",
-      value: Number(receiptsInfo.receiptsCount || 0) - countReceipts(formatted),
-    });
-    return formatted;
-  }, [mostVisitedTypesQuery.data, receiptsInfo.receiptsCount]);
-
-  const mostValuableItems = useMemo(() => {
-    const source = mostValuableItemsQuery.data || [];
-    if (!Array.isArray(source) || source.length === 0) {
-      return [];
-    }
-
-    return getMostValItemsFormat(source) as ChartBarPoint[];
-  }, [mostValuableItemsQuery.data]);
-
-  useEffect(() => {
-    const worker = new Worker(
-      new URL("../workers/WorkerPDF.ts", import.meta.url),
-      { type: "module" },
-    );
-    worker.onmessage = (e: MessageEvent<Blob>) => {
-      const pendingKey = pendingPdfKeyRef.current;
-      if (pendingKey) {
-        pdfBlobCache.set(pendingKey, e.data);
-
-        // Keep cache bounded to avoid unbounded memory growth.
-        if (pdfBlobCache.size > 20) {
-          const oldestKey = pdfBlobCache.keys().next().value;
-          if (oldestKey) {
-            pdfBlobCache.delete(oldestKey);
-          }
-        }
+      let blob =
+        lastPdfRef.current?.key === key ? lastPdfRef.current.blob : null;
+      if (!blob) {
+        blob = await renderPdf({
+          statPlots,
+          baseStats,
+          fromDate,
+          toDate,
+          showCompanyTypes: mostSpentTypes.length > 0,
+        });
+        lastPdfRef.current = { key, blob };
       }
-
-      setPDFBlob(e.data);
-    };
-    workerRef.current = worker;
-
-    return () => {
-      worker.terminate();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!workerRef.current) {
-      return;
+      downloadBlob(blob, "Statistika.pdf");
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "PDF nije napravljen, pokušajte ponovo.",
+        error: true,
+      });
+    } finally {
+      setPdfGenerating(false);
     }
-
-    if (!baseStats.totalSpent || !statPlots?.spending) {
-      return;
-    }
-
-    const cachedPdfBlob = pdfBlobCache.get(pdfCacheKey);
-    if (cachedPdfBlob) {
-      setPDFBlob(cachedPdfBlob);
-      return;
-    }
-
-    setPDFBlob(null);
-    pendingPdfKeyRef.current = pdfCacheKey;
-
-    workerRef.current.postMessage({
-      statPlots: statPlots,
-      baseStats: baseStats,
-      fromDate: fromDate,
-      toDate: toDate,
-      mostSpentTypes: mostSpentTypes,
-    });
-  }, [baseStats, fromDate, mostSpentTypes, pdfCacheKey, statPlots, toDate]);
+  };
 
   return (
     <div className="l-container">
@@ -429,25 +375,18 @@ const Statistics = () => {
                   </li>
                 </ul>
               </div>
-              {baseStats.totalSpent?.receiptsCount !== 0 && (
+              {baseStats?.totalSpent.receiptsCount !== 0 && (
                 <div className="statistics__btn-wrapper">
-                  {plotsLoading || PDFBlob === null ? (
+                  {!pdfReady || pdfGenerating ? (
                     <div className="btn btn-primary btn-round btn-spinner">
-                      <div className="spinner spinner--sm">
-                        <div></div>
-                        <div></div>
-                        <div></div>
-                        <div></div>
-                      </div>
+                      <Spinner small />
                     </div>
                   ) : (
                     <div className="statistics__pdf-btn">
                       <button
                         className="btn btn-primary btn-round"
                         type="button"
-                        onClick={async () => {
-                          downloadBlob(PDFBlob, "Statistika.pdf");
-                        }}
+                        onClick={downloadPdf}
                       >
                         Preuzmi PDF
                       </button>
@@ -480,7 +419,7 @@ const Statistics = () => {
         </div>
         {showSpendings && (
           <>
-            {baseStats.totalSpent ? (
+            {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Ukupno potrošeno</h6>
@@ -503,8 +442,8 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najviše potrošeno u jednom danu</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostSpentInADay?.mostSpent
-                      ? formatPrice(baseStats.mostSpentInADay?.mostSpent)
+                    {baseStats.mostSpentInADay.mostSpent
+                      ? formatPrice(baseStats.mostSpentInADay.mostSpent)
                       : 0}{" "}
                     RSD
                   </span>
@@ -512,12 +451,7 @@ const Statistics = () => {
               </div>
             ) : (
               <div className="statistics__panel__empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             )}
             <h2 className="statistics__chart-wrapper-title mt-5">Potrošnja</h2>
@@ -558,7 +492,7 @@ const Statistics = () => {
         )}
         {showReceipts && (
           <>
-            {baseStats.totalSpent ? (
+            {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Ukupan broj računa</h6>
@@ -587,12 +521,7 @@ const Statistics = () => {
               </div>
             ) : (
               <div className="statistics__panel__empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             )}
             <h2 className="statistics__chart-wrapper-title mt-5">
@@ -635,14 +564,13 @@ const Statistics = () => {
         )}
         {showCompanies && (
           <>
-            {baseStats.visitedCompaniesInfo ? (
+            {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najposećenije preduzeće</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.MostVisitedCompaniesInfo?.[0]
-                      ? baseStats.MostVisitedCompaniesInfo?.[0].companyName
-                      : "Nedovoljno podataka"}
+                    {baseStats.mostVisitedCompaniesInfo[0]?.companyName ??
+                      "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
@@ -660,12 +588,7 @@ const Statistics = () => {
               </div>
             ) : (
               <div className="statistics__panel__empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             )}
             <h2 className="statistics__chart-wrapper-title mt-5">Preduzeća</h2>
@@ -720,14 +643,13 @@ const Statistics = () => {
         )}
         {showItems && (
           <>
-            {baseStats.mostItems ? (
+            {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najskuplja stavka</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostValuableItems?.[0]
-                      ? baseStats.mostValuableItems?.[0].name
-                      : "Nedovoljno podataka"}
+                    {baseStats.mostValuableItems[0]?.name ??
+                      "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
@@ -741,18 +663,13 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Prosečan broj stavki na računu</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {Math.round(baseStats.mostItems.avgItems)}
+                    {Math.round(baseStats.mostItems.avgItems ?? 0)}
                   </span>
                 </div>
               </div>
             ) : (
               <div className="statistics__panel__empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             )}
             <h2 className="statistics__chart-wrapper-title mt-5">
@@ -778,6 +695,14 @@ const Statistics = () => {
           </>
         )}
       </div>
+      {toastOpen && (
+        <Toast
+          title={toast.title}
+          text={toast.text}
+          error={toast.error}
+          close={closeToast}
+        />
+      )}
     </div>
   );
 };

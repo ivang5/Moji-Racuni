@@ -1,7 +1,12 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Receipt from "../components/Receipt";
+import Spinner from "../components/Spinner";
 import StatPanel from "../components/StatPanel";
-import { getPercentageChange, capitalize } from "../utils/utils";
+import {
+  capitalize,
+  getPercentageChange,
+  getTimeSpanRange,
+} from "../utils/utils";
 import { TypeAnimation } from "react-type-animation";
 import FormGroup from "../components/FormGroup";
 import InfoIcon from "../icons/info-icon.png";
@@ -10,18 +15,13 @@ import Report from "../components/Report";
 import useToast from "../hooks/useToast";
 import { validateReceiptLink } from "../utils/validators";
 import useAuthUser from "../hooks/useAuthUser";
-import useHomeBaseStatsQuery from "../hooks/queries/useHomeBaseStatsQuery";
+import useBaseStatsQuery from "../hooks/queries/useBaseStatsQuery";
 import useLastReceiptFullQuery from "../hooks/queries/useLastReceiptFullQuery";
 import useLastReportQuery from "../hooks/queries/useLastReportQuery";
-import useAddFullReceiptMutation from "../hooks/mutations/useAddFullReceiptMutation";
+import useImportReceiptMutation from "../hooks/mutations/useImportReceiptMutation";
 import { getReceiptImportErrorMessage } from "../utils/receiptImportErrors";
-import type {
-  PercentageChanges,
-  ReceiptInfoView,
-  ReportInfoView,
-  StatSummary,
-  TimeSpan,
-} from "../types/viewModels";
+import type { BaseStats } from "../types/api";
+import type { PercentageChanges, TimeSpan } from "../types/ui";
 
 type AddReceiptForm = HTMLFormElement & {
   receiptLink: HTMLInputElement;
@@ -43,80 +43,72 @@ const EMPTY_PERCENTAGE_CHANGES: PercentageChanges = {
   mostValuableItemPrice: null,
 };
 
+const change = (oldValue?: number | null, newValue?: number | null) =>
+  toNullableNumber(getPercentageChange(oldValue, newValue));
+
+/** Promena u odnosu na prethodni period (za "Sve" nema prethodnog perioda). */
+const getPercentageChanges = (
+  timeSpan: TimeSpan,
+  stats: BaseStats | undefined,
+  previousStats: BaseStats | undefined,
+): PercentageChanges => {
+  if (timeSpan === "all" || !stats || !previousStats) {
+    return EMPTY_PERCENTAGE_CHANGES;
+  }
+
+  return {
+    totalSpent: change(
+      previousStats.totalSpent.totalSpent,
+      stats.totalSpent.totalSpent,
+    ),
+    unitCount: change(
+      previousStats.visitedCompaniesInfo.unitCount,
+      stats.visitedCompaniesInfo.unitCount,
+    ),
+    mostVisitedCompanyReceiptCount: change(
+      previousStats.mostVisitedCompaniesInfo[0]?.receiptCount,
+      stats.mostVisitedCompaniesInfo[0]?.receiptCount,
+    ),
+    mostVisitedCompanyPriceSum: change(
+      previousStats.mostVisitedCompaniesInfo[0]?.priceSum,
+      stats.mostVisitedCompaniesInfo[0]?.priceSum,
+    ),
+    mostValuableItemPrice: change(
+      previousStats.mostValuableItems[0]?.price,
+      stats.mostValuableItems[0]?.price,
+    ),
+  };
+};
+
 const Home = () => {
   const [timeSpan, setTimeSpan] = useState<TimeSpan>("month");
   const [receiptLinkValid, setReceiptLinkValid] = useState("");
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const { userRole, username } = useAuthUser();
   const { toast, toastOpen, showToast, closeToast } = useToast(10000);
-  const statsQuery = useHomeBaseStatsQuery(timeSpan, "current");
-  const previousStatsQuery = useHomeBaseStatsQuery(timeSpan, "previous");
+  const statsQuery = useBaseStatsQuery(getTimeSpanRange(timeSpan));
+  // Za "Sve" nema prethodnog perioda, pa ni procentualne promene
+  const previousStatsQuery = useBaseStatsQuery(
+    getTimeSpanRange(timeSpan, true),
+    timeSpan !== "all",
+  );
   const lastReceiptQuery = useLastReceiptFullQuery(userRole === "REGULAR");
   const lastReportQuery = useLastReportQuery(userRole === "ADMIN");
-  const addFullReceiptMutation = useAddFullReceiptMutation();
+  const importReceiptMutation = useImportReceiptMutation();
 
   const stats = statsQuery.data;
-  const previousStats = previousStatsQuery.data;
   const statsLoading =
-    statsQuery.isLoading ||
     statsQuery.isFetching ||
-    (timeSpan !== "all" &&
-      (previousStatsQuery.isLoading || previousStatsQuery.isFetching));
-
-  const percentageChanges = useMemo<PercentageChanges>(() => {
-    if (
-      timeSpan === "all" ||
-      !stats?.totalSpent ||
-      !previousStats?.totalSpent
-    ) {
-      return EMPTY_PERCENTAGE_CHANGES;
-    }
-
-    return {
-      totalSpent: toNullableNumber(
-        getPercentageChange(
-          previousStats.totalSpent.totalSpent,
-          stats.totalSpent.totalSpent,
-        ),
-      ),
-      unitCount: toNullableNumber(
-        getPercentageChange(
-          previousStats.visitedCompaniesInfo?.unitCount,
-          stats.visitedCompaniesInfo?.unitCount,
-        ),
-      ),
-      mostVisitedCompanyReceiptCount: toNullableNumber(
-        getPercentageChange(
-          previousStats.MostVisitedCompaniesInfo?.[0]?.receiptCount,
-          stats.MostVisitedCompaniesInfo?.[0]?.receiptCount,
-        ),
-      ),
-      mostVisitedCompanyPriceSum: toNullableNumber(
-        getPercentageChange(
-          previousStats.MostVisitedCompaniesInfo?.[0]?.priceSum,
-          stats.MostVisitedCompaniesInfo?.[0]?.priceSum,
-        ),
-      ),
-      mostValuableItemPrice: toNullableNumber(
-        getPercentageChange(
-          previousStats.mostValuableItems?.[0]?.price,
-          stats.mostValuableItems?.[0]?.price,
-        ),
-      ),
-    };
-  }, [
-    previousStats?.MostVisitedCompaniesInfo,
-    previousStats?.mostValuableItems,
-    previousStats?.totalSpent,
-    previousStats?.visitedCompaniesInfo?.unitCount,
-    stats,
+    (timeSpan !== "all" && previousStatsQuery.isFetching);
+  const percentageChanges = getPercentageChanges(
     timeSpan,
-  ]);
+    stats,
+    previousStatsQuery.data,
+  );
 
-  const addingReceipt = addFullReceiptMutation.isPending;
-  const receiptLoading =
-    lastReceiptQuery.isLoading || lastReceiptQuery.isFetching;
-  const reportLoading = lastReportQuery.isLoading || lastReportQuery.isFetching;
+  const addingReceipt = importReceiptMutation.isPending;
+  const receiptLoading = lastReceiptQuery.isFetching;
+  const reportLoading = lastReportQuery.isFetching;
   const lastReceiptInfo = lastReceiptQuery.data;
   const lastReport = lastReportQuery.data;
 
@@ -132,7 +124,7 @@ const Home = () => {
     }
 
     try {
-      await addFullReceiptMutation.mutateAsync(form.receiptLink.value.trim());
+      await importReceiptMutation.mutateAsync(form.receiptLink.value.trim());
     } catch (error) {
       setReceiptLinkValid(getReceiptImportErrorMessage(error));
       return;
@@ -194,20 +186,15 @@ const Home = () => {
                 </button>
               ) : (
                 <div className="btn btn-primary btn-round btn-spinner">
-                  <div className="spinner spinner--sm">
-                    <div></div>
-                    <div></div>
-                    <div></div>
-                    <div></div>
-                  </div>
+                  <Spinner small />
                 </div>
               )}
             </form>
           </>
         )}
-        {stats?.totalSpent ? (
+        {stats ? (
           <StatPanel
-            stats={stats as StatSummary}
+            stats={stats}
             timeSpan={timeSpan}
             setTimeSpan={setTimeSpan}
             percentageChanges={percentageChanges}
@@ -217,12 +204,7 @@ const Home = () => {
           <>
             <h2 className="mt-4">Statistika</h2>
             <div className="stat-panel-empty mb-4">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           </>
         )}
@@ -231,20 +213,12 @@ const Home = () => {
             <h2>Poslednji račun</h2>
             {receiptLoading ? (
               <div className="receipt-empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             ) : (
               <>
-                {lastReceiptInfo?.receipt ? (
-                  <Receipt
-                    receiptInfo={lastReceiptInfo as ReceiptInfoView}
-                    fullWidth={true}
-                  />
+                {lastReceiptInfo ? (
+                  <Receipt receiptInfo={lastReceiptInfo} fullWidth={true} />
                 ) : (
                   <div className="receipt-empty">
                     <h3 className="pb-2">Nije pronađen nijedan račun...</h3>
@@ -262,20 +236,12 @@ const Home = () => {
             <h2>Poslednja prijava</h2>
             {reportLoading ? (
               <div className="receipt-empty">
-                <div className="spinner">
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                  <div></div>
-                </div>
+                <Spinner />
               </div>
             ) : (
               <>
-                {lastReport?.receipt ? (
-                  <Report
-                    reportInfo={lastReport as ReportInfoView}
-                    hasLink={true}
-                  />
+                {lastReport ? (
+                  <Report reportInfo={lastReport} hasLink={true} />
                 ) : (
                   <div className="receipt-empty">
                     <h3 className="pb-2">Nije pronađena nijedna prijava...</h3>

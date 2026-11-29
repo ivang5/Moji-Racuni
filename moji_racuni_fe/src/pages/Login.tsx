@@ -1,6 +1,7 @@
-import React, { useContext, useState } from "react";
+import React, { useState } from "react";
+import { ApiError, fieldError } from "../api/errors";
 import FormGroup from "../components/FormGroup";
-import AuthContext from "../context/AuthContext";
+import useAuth from "../hooks/useAuth";
 import receipt from "../rec.svg";
 import {
   validateLoginForm,
@@ -33,8 +34,11 @@ type RegistrationValidation = {
   server: string;
 };
 
+const statusOf = (error: unknown) =>
+  error instanceof ApiError ? error.status : null;
+
 const Login = () => {
-  const { loginUser, registerUser } = useContext(AuthContext);
+  const { login, register } = useAuth();
   const [registration, setRegistration] = useState(false);
   const [loginValid, setLoginValid] = useState<LoginValidation>({
     username: "",
@@ -71,24 +75,22 @@ const Login = () => {
       return;
     }
 
-    const response = await loginUser(e);
-
-    if (response === undefined) {
-      return;
+    try {
+      await login(form.username.value, form.password.value);
+    } catch (error) {
+      const status = statusOf(error);
+      // Ista poruka za nepostojeće ime i pogrešnu lozinku (ne otkriva koja korisnička imena postoje)
+      if (status === 401) {
+        validationObj.server = "Pogrešno korisničko ime ili lozinka!";
+      } else if (status === 429) {
+        validationObj.server =
+          "Previše pokušaja prijave, pokušajte ponovo za minut.";
+      } else {
+        validationObj.server =
+          "Došlo je do greške, pokušajte ponovo za nekoliko minuta...";
+      }
+      setLoginValid(validationObj);
     }
-
-    // Ista poruka za nepostojeće ime i pogrešnu lozinku (ne otkriva koja korisnička imena postoje)
-    if (response === 401) {
-      validationObj.server = "Pogrešno korisničko ime ili lozinka!";
-    } else if (response === 429) {
-      validationObj.server =
-        "Previše pokušaja prijave, pokušajte ponovo za minut.";
-    } else {
-      validationObj.server =
-        "Došlo je do greške, pokušajte ponovo za nekoliko minuta...";
-    }
-
-    setLoginValid(validationObj);
   };
 
   const initiateRegistration = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -111,30 +113,34 @@ const Login = () => {
       return;
     }
 
-    const response = await registerUser(e);
-
-    if (response === undefined) {
-      return;
-    }
-
-    const { status, errors } = response;
-
-    if (status === 409) {
-      validationObj.username = "Korisničko ime već postoji!";
-    } else if (status === 400 && Object.keys(errors).length > 0) {
+    try {
+      await register({
+        email: form.regEmail.value,
+        username: form.regUsername.value,
+        password: form.regPassword.value,
+      });
+    } catch (error) {
+      const status = statusOf(error);
       // Greške validacije sa BE-a (npr. pravila za lozinku, zauzet email)
-      validationObj.email = errors.email?.join(" ") ?? "";
-      validationObj.username = errors.username?.join(" ") ?? "";
-      validationObj.password = errors.password?.join(" ") ?? "";
-    } else if (status === 429) {
-      validationObj.server =
-        "Previše pokušaja registracije, pokušajte ponovo kasnije.";
-    } else {
-      validationObj.server =
-        "Izvinjavamo se, došlo je do greške, pokušajte ponovo za par minuta...";
-    }
+      const fieldErrors = {
+        email: fieldError(error, "email"),
+        username: fieldError(error, "username"),
+        password: fieldError(error, "password"),
+      };
 
-    setRegistrationValid(validationObj);
+      if (status === 409) {
+        validationObj.username = "Korisničko ime već postoji!";
+      } else if (status === 400 && Object.values(fieldErrors).some(Boolean)) {
+        Object.assign(validationObj, fieldErrors);
+      } else if (status === 429) {
+        validationObj.server =
+          "Previše pokušaja registracije, pokušajte ponovo kasnije.";
+      } else {
+        validationObj.server =
+          "Izvinjavamo se, došlo je do greške, pokušajte ponovo za par minuta...";
+      }
+      setRegistrationValid(validationObj);
+    }
   };
 
   return (

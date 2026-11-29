@@ -1,16 +1,16 @@
 import ImgPlaceholder from "../icons/placeholder-icon.svg";
 import { API_BASE_URL } from "../config";
-import type { CompanyListItemView } from "../types/viewModels";
+import type { CompanyListRow } from "../types/api";
 import useCompanyCardMetaQuery from "../hooks/queries/useCompanyCardMetaQuery";
 
-type CompanyCardProps = CompanyListItemView & {
-  openModal: (tin: string) => void;
+type CompanyCardProps = CompanyListRow & {
+  openModal: (tin: number) => void;
 };
 
 const CompanyCard = ({ tin, name, image, openModal }: CompanyCardProps) => {
   const { data } = useCompanyCardMetaQuery(tin);
   const companyType = data?.companyType;
-  const companyTypeName = companyType?.name?.trim();
+  const companyTypeName = companyType?.name.trim();
   const companyVisits = data?.companyVisits ?? 0;
 
   return (

@@ -1,36 +1,20 @@
 import { pdf } from "@react-pdf/renderer";
 import Review from "./Review";
-import type {
-  BaseStatsView,
-  ChartPiePoint,
-  StatPlotsView,
-} from "../types/viewModels";
+import type { PdfWorkerRequest } from "../workers/WorkerPDF";
 
-type RenderPdfParams = {
-  statPlots: StatPlotsView;
-  baseStats: BaseStatsView;
-  fromDate: Date | string;
-  toDate: Date | string;
-  mostSpentTypes: ChartPiePoint[];
-};
-
-export const RenderPDF = async ({
+export const RenderPDF = ({
   statPlots,
   baseStats,
   fromDate,
   toDate,
-  mostSpentTypes,
-}: RenderPdfParams) => {
-  const showCompanyTypes =
-    Array.isArray(mostSpentTypes) && mostSpentTypes.length > 0;
-
-  return pdf(
+  showCompanyTypes,
+}: PdfWorkerRequest) =>
+  pdf(
     <Review
-      statPlots={statPlots as Required<StatPlotsView>}
-      baseStats={baseStats as React.ComponentProps<typeof Review>["baseStats"]}
+      statPlots={statPlots}
+      baseStats={baseStats}
       fromDate={fromDate}
       toDate={toDate}
       showCompanyTypes={showCompanyTypes}
     />,
   ).toBlob();
-};

@@ -1,33 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { updateUser } from "../../services/userService";
 import { userKeys } from "../../services/queryKeys";
-import useApi from "../../utils/useApi";
+import type { UserUpdateInput } from "../../types/api";
 
-type UpdateUserPayload = {
-  id: number;
-  userInfo: {
-    username: string;
-    first_name?: string;
-    last_name?: string;
-    email: string;
-    is_active: boolean;
-  };
-};
-
+// Greške (409 za zauzeto korisničko ime, 400 sa porukama po poljima) su ApiError
 const useUpdateUserMutation = () => {
-  const api = useApi();
   const queryClient = useQueryClient();
 
   return useMutation({
-    // Greške (404, 409, 400 sa porukama po poljima) baca api.updateUser kao ApiError
-    mutationFn: async ({ id, userInfo }: UpdateUserPayload) =>
-      await api.updateUser(id, userInfo),
+    mutationFn: ({ id, input }: { id: number; input: UserUpdateInput }) =>
+      updateUser(id, input),
     onSuccess: (updatedUser) => {
       queryClient.invalidateQueries({ queryKey: userKeys.lists() });
-      if (updatedUser?.id) {
-        queryClient.invalidateQueries({
-          queryKey: userKeys.detail(updatedUser.id),
-        });
-      }
+      queryClient.invalidateQueries({
+        queryKey: userKeys.detail(updatedUser.id),
+      });
     },
   });
 };

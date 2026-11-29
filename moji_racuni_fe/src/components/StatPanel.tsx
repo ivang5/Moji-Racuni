@@ -2,14 +2,12 @@ import { Link } from "react-router";
 import { formatPrice } from "../utils/utils";
 import TrendUp from "../icons/trend-up.png";
 import TrendDown from "../icons/trend-down.png";
-import type {
-  PercentageChanges,
-  StatSummary,
-  TimeSpan,
-} from "../types/viewModels";
+import Spinner from "./Spinner";
+import type { BaseStats } from "../types/api";
+import type { PercentageChanges, TimeSpan } from "../types/ui";
 
 type StatPanelProps = {
-  stats: StatSummary;
+  stats: BaseStats;
   timeSpan: TimeSpan;
   setTimeSpan: (span: TimeSpan) => void;
   percentageChanges: PercentageChanges;
@@ -23,8 +21,8 @@ const StatPanel = ({
   percentageChanges,
   statsLoading,
 }: StatPanelProps) => {
-  const topVisitedCompany = stats.MostVisitedCompaniesInfo?.[0];
-  const topValuableItem = stats.mostValuableItems?.[0];
+  const topVisitedCompany = stats.mostVisitedCompaniesInfo[0];
+  const topValuableItem = stats.mostValuableItems[0];
 
   return (
     <div className="stat-panel py-4 py-lg-3">
@@ -70,12 +68,7 @@ const StatPanel = ({
       </div>
       {statsLoading ? (
         <div className="stat-panel-empty">
-          <div className="spinner">
-            <div></div>
-            <div></div>
-            <div></div>
-            <div></div>
-          </div>
+          <Spinner />
         </div>
       ) : (
         <>

@@ -1,7 +1,8 @@
-import React, { useContext, useState } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router";
 import { TypeAnimation } from "react-type-animation";
 import FormGroup from "../components/FormGroup";
+import Spinner from "../components/Spinner";
 import Toast from "../components/Toast";
 import { dateFormatter } from "../utils/utils";
 import {
@@ -14,15 +15,7 @@ import useToast from "../hooks/useToast";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
 import useUpdateUserMutation from "../hooks/mutations/useUpdateUserMutation";
 import useUpdateUserPasswordMutation from "../hooks/mutations/useUpdateUserPasswordMutation";
-import { ApiError } from "../api/errors";
-import AuthContext from "../context/AuthContext";
-
-// Prva poruka za polje iz greške validacije sa BE-a ({ polje: ["poruka", ...] })
-const fieldError = (error: ApiError, field: string) => {
-  const details = error.details as Record<string, unknown> | null;
-  const messages = details?.[field];
-  return Array.isArray(messages) ? messages.join(" ") : "";
-};
+import { ApiError, fieldError } from "../api/errors";
 
 type ProfileValidation = {
   username: string;
@@ -59,7 +52,6 @@ const Profile = () => {
     password: "",
     passwordRepeat: "",
   });
-  const { storeAuthTokens } = useContext(AuthContext);
   const { userId, userRole } = useAuthUser();
   const { toast, toastOpen, showToast, closeToast } = useToast(7000);
   const { data: userInfo, isLoading: userLoading } = useUserByIdQuery(userId);
@@ -84,21 +76,13 @@ const Profile = () => {
       return;
     }
 
-    if (!userInfo) {
-      return;
-    }
-
-    const updatedUserInfo = {
+    const input = {
       username: form.username.value,
       email: form.email.value,
-      is_active: userInfo.is_active,
     };
 
     try {
-      await updateUserMutation({
-        id: userId,
-        userInfo: updatedUserInfo,
-      });
+      await updateUserMutation({ id: userId, input });
     } catch (error) {
       if (error instanceof ApiError && error.code === "CONFLICT") {
         validationObj.username = "Korisničko ime već postoji!";
@@ -107,6 +91,12 @@ const Profile = () => {
         validationObj.username = fieldError(error, "username");
         validationObj.email = fieldError(error, "email");
         setFormValid(validationObj);
+      } else {
+        showToast({
+          title: "Greška",
+          text: "Informacije nisu promenjene, pokušajte ponovo.",
+          error: true,
+        });
       }
       return;
     }
@@ -141,23 +131,22 @@ const Profile = () => {
       return;
     }
 
-    const newPasswordInfo = {
+    // Ponovljena lozinka se proverava samo na FE-u
+    const input = {
       currentPassword: form.currentPass.value,
       password: form.pass.value,
-      passRepeat: form.passRepeat.value,
     };
     try {
-      const tokens = await updateUserPasswordMutation({
-        id: userId,
-        passwordInfo: newPasswordInfo,
-      });
-      // BE posle promene lozinke poništava sve refresh tokene i vraća nove za ovu sesiju
-      storeAuthTokens(tokens);
+      // Mutacija upisuje nove tokene (BE poništava sve dotadašnje refresh tokene)
+      await updateUserPasswordMutation({ id: userId, input });
     } catch (error) {
       if (error instanceof ApiError && error.code === "BAD_REQUEST") {
         validationObj.currentPassword = fieldError(error, "currentPassword");
         validationObj.password = fieldError(error, "password");
-      } else if (error instanceof ApiError && error.status === 429) {
+      } else if (
+        error instanceof ApiError &&
+        error.code === "TOO_MANY_REQUESTS"
+      ) {
         validationObj.server =
           "Previše pokušaja promene lozinke, pokušajte ponovo kasnije.";
       } else {
@@ -334,12 +323,7 @@ const Profile = () => {
         <>
           {userLoading ? (
             <div className="stat-panel-empty mb-4">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           ) : (
             <h4>
@@ -350,7 +334,12 @@ const Profile = () => {
         </>
       )}
       {toastOpen && (
-        <Toast title={toast.title} text={toast.text} close={closeToast} />
+        <Toast
+          title={toast.title}
+          text={toast.text}
+          error={toast.error}
+          close={closeToast}
+        />
       )}
     </div>
   );

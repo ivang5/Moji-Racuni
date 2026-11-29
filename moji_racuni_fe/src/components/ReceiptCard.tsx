@@ -1,12 +1,12 @@
 import { dateTimeFormatter, formatPrice } from "../utils/utils";
-import type { ReceiptListItemView } from "../types/viewModels";
+import type { ReceiptListRow } from "../types/api";
 import useReceiptCardMetaQuery from "../hooks/queries/useReceiptCardMetaQuery";
 
 type ReceiptCardProps = Pick<
-  ReceiptListItemView,
+  ReceiptListRow,
   "id" | "date" | "totalPrice" | "totalVat"
 > & {
-  companyUnitId: ReceiptListItemView["companyUnit"];
+  companyUnitId: ReceiptListRow["companyUnit"];
   openModal: (id: number) => void;
 };
 

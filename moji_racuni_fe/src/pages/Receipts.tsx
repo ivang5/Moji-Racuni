@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { TypeAnimation } from "react-type-animation";
 import ReceiptCard from "../components/ReceiptCard";
 import {
@@ -12,15 +12,14 @@ import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
 import Receipt from "../components/Receipt";
+import Spinner from "../components/Spinner";
 import Toast from "../components/Toast";
-import { useNavigate, useParams } from "react-router";
 import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
-import useRoutePageParam from "../hooks/useRoutePageParam";
 import useAuthUser from "../hooks/useAuthUser";
 import useReceiptsListQuery from "../hooks/queries/useReceiptsListQuery";
-import useFullReceiptInfoQuery from "../hooks/queries/useFullReceiptInfoQuery";
+import useReceiptFullQuery from "../hooks/queries/useReceiptFullQuery";
 import useDeleteReceiptMutation from "../hooks/mutations/useDeleteReceiptMutation";
 import useCreateReportMutation from "../hooks/mutations/useCreateReportMutation";
 
@@ -37,7 +36,6 @@ type ReportForm = HTMLFormElement & {
 };
 
 const Receipts = () => {
-  const { page } = useParams();
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedReceiptId, setSelectedReceiptId] = useState<number | null>(
     null,
@@ -50,10 +48,6 @@ const Receipts = () => {
 
   const {
     pageNum,
-    setPageNum,
-    pageNumbers,
-    pageCount,
-    setPageCount,
     searchOpen,
     setSearchOpen,
     sortBy,
@@ -81,44 +75,28 @@ const Receipts = () => {
   const sortByOptions = ["Datum", "Prodavnica", "PIB", "Cena", "PDV"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
   const { userRole } = useAuthUser();
-  const navigate = useNavigate();
   const orderBy = getReceiptOrderCode(sortBy);
   const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
 
-  const { data, isFetching } = useReceiptsListQuery({
+  const { data, isFetching, isError } = useReceiptsListQuery({
     dateFrom: searchObj.dateFrom,
     dateTo: searchObj.dateTo,
     id: searchObj.id,
-    unit: searchObj.unit,
+    unitName: searchObj.unit,
     tin: searchObj.tin,
     priceFrom: searchObj.priceFrom,
     priceTo: searchObj.priceTo,
     orderBy,
     ascendingOrder,
-    pageNum,
+    page: pageNum,
   });
   const { mutateAsync: deleteReceiptMutation } = useDeleteReceiptMutation();
   const { mutateAsync: createReportMutation } = useCreateReportMutation();
 
-  const receipts = data?.receipts || [];
+  const receipts = data?.receipts ?? [];
+  const pageCount = data?.pageCount ?? 0;
   const receiptsLoading = isFetching;
-  const { data: modalReceipt } = useFullReceiptInfoQuery(selectedReceiptId);
-
-  useEffect(() => {
-    if (data?.pageCount) {
-      setPageCount(data.pageCount);
-    }
-  }, [data?.pageCount, setPageCount]);
-
-  useRoutePageParam({
-    page,
-    setPageNum,
-    navigate,
-  });
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageNum]);
+  const { data: modalReceipt } = useReceiptFullQuery(selectedReceiptId);
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -199,10 +177,17 @@ const Receipts = () => {
       request: form.repmsg.value.trim(),
     };
 
-    await createReportMutation(report);
-    setReportOpen(false);
-    setModalOpen(false);
-    setReportValidation("");
+    try {
+      await createReportMutation(report);
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "Prijava nije poslata, pokušajte ponovo.",
+        error: true,
+      });
+      return;
+    }
+    resetModal();
     showToast({
       title: "Uspešno",
       text: "Prijava je uspešno poslata.",
@@ -210,9 +195,17 @@ const Receipts = () => {
   };
 
   const deleteReceipt = async (id: number) => {
-    await deleteReceiptMutation(id);
-    setDeletionOpen(false);
-    setModalOpen(false);
+    try {
+      await deleteReceiptMutation(id);
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "Račun nije obrisan, pokušajte ponovo.",
+        error: true,
+      });
+      return;
+    }
+    resetModal();
     showToast({
       title: "Uspešno",
       text: "Račun je uspešno obrisan.",
@@ -330,16 +323,15 @@ const Receipts = () => {
           </div>
           {receiptsLoading ? (
             <div className="receipts__items-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           ) : receipts.length === 0 ? (
             <div className="receipts__items-no-results">
-              <h4>Nije pronađen nijedan račun.</h4>
+              <h4>
+                {isError
+                  ? "Računi nisu učitani, pokušajte ponovo."
+                  : "Nije pronađen nijedan račun."}
+              </h4>
             </div>
           ) : (
             <div className="receipts__items">
@@ -358,9 +350,9 @@ const Receipts = () => {
               })}
             </div>
           )}
-          {pageNumbers && !receiptsLoading && pageCount > 1 && (
+          {!receiptsLoading && pageCount > 1 && (
             <Paginator
-              pageNumbers={pageNumbers}
+              pageCount={pageCount}
               activePage={pageNum}
               path="/racuni"
             />
@@ -412,6 +404,7 @@ const Receipts = () => {
                             </span>
                             <button
                               className="btn btn-primary btn-primary--gray btn-round report__form-btn"
+                              type="button"
                               onClick={() => {
                                 setReportOpen(false);
                                 setReportValidation("");
@@ -463,12 +456,7 @@ const Receipts = () => {
             </div>
           ) : (
             <div className="modal-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           )}
           <span
@@ -480,7 +468,12 @@ const Receipts = () => {
         </div>
       )}
       {toastOpen && (
-        <Toast title={toast.title} text={toast.text} close={closeToast} />
+        <Toast
+          title={toast.title}
+          text={toast.text}
+          error={toast.error}
+          close={closeToast}
+        />
       )}
     </div>
   );

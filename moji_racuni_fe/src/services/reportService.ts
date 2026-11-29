@@ -1,70 +1,32 @@
-const createReportService = (api: any, getResponse: any) => {
-  const getReport = async (id: number) => {
-    const { response, data } = await api(`/api/reports/${id}/`);
-    return getResponse(response, data);
-  };
+import { request } from "../api/http";
+import type {
+  Report,
+  ReportCreateInput,
+  ReportFilterParams,
+  ReportPage,
+  ReportResponseInput,
+} from "../types/api";
+import { nullIfNotFound } from "./nullIfNotFound";
 
-  const getLastReport = async () => {
-    const { response, data } = await api("/api/reports/last/");
-    return getResponse(response, data);
-  };
+export const getReport = (id: number) => request<Report>(`/api/reports/${id}/`);
 
-  const filterReports = async (
-    dateFrom: string,
-    dateTo: string,
-    id: string,
-    receipt: string,
-    user: string,
-    request: string,
-    orderBy: string,
-    ascendingOrder: "asc" | "desc",
-    page: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/reports/filter?dateFrom=${dateFrom}&dateTo=${dateTo}&id=${id}&receipt=${receipt}&user=${user}&request=${request}&orderBy=${orderBy}&ascendingOrder=${ascendingOrder}&page=${page}`,
-    );
-    return getResponse(response, data);
-  };
+/** Poslednja prijava ili null kada nema nijedne (samo ADMIN). */
+export const getLastReport = () =>
+  nullIfNotFound(request<Report>("/api/reports/last/"));
 
-  const createReport = async (report: any) => {
-    const { response, data } = await api("/api/reports/", {
-      method: "POST",
-      body: JSON.stringify(report),
-    });
-    return getResponse(response, data, 201);
-  };
+export const filterReports = (params: ReportFilterParams) =>
+  request<ReportPage>("/api/reports/filter/", { query: { ...params } });
 
-  const updateReport = async (id: number, reportInfo: any) => {
-    const { response, data } = await api(`/api/reports/${id}/`, {
-      method: "PUT",
-      body: JSON.stringify(reportInfo),
-    });
-    return getResponse(response, data, 200);
-  };
+/** Datum prijave i korisnika postavlja server. */
+export const createReport = (input: ReportCreateInput) =>
+  request<Report>("/api/reports/", { method: "POST", json: input });
 
-  const setReportSeen = async (id: number) => {
-    const { response, data } = await api(`/api/reports/${id}/set-seen/`, {
-      method: "PUT",
-    });
-    return getResponse(response, data, 200);
-  };
+/** Odgovor administratora; "viđeno" postavlja server. */
+export const respondToReport = (id: number, input: ReportResponseInput) =>
+  request<Report>(`/api/reports/${id}/`, { method: "PUT", json: input });
 
-  const deleteReport = async (id: number) => {
-    const { response, data } = await api(`/api/reports/${id}/`, {
-      method: "DELETE",
-    });
-    return getResponse(response, data, 204);
-  };
+export const setReportSeen = (id: number) =>
+  request<Report>(`/api/reports/${id}/set-seen/`, { method: "PUT" });
 
-  return {
-    getReport,
-    getLastReport,
-    filterReports,
-    createReport,
-    updateReport,
-    setReportSeen,
-    deleteReport,
-  };
-};
-
-export default createReportService;
+export const deleteReport = (id: number) =>
+  request<null>(`/api/reports/${id}/`, { method: "DELETE" });

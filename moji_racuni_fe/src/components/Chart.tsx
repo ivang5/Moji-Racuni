@@ -2,6 +2,7 @@ import { useEffect, type ComponentProps, type SVGProps } from "react";
 import { ResponsiveBar } from "@nivo/bar";
 import { ResponsivePie } from "@nivo/pie";
 import { formatChartVal, formatPrice } from "../utils/utils";
+import type { ChartBarPoint } from "../types/ui";
 import { useState } from "react";
 
 type AxisTickProps = Parameters<
@@ -62,13 +63,9 @@ type PieChartSettings = {
   translateY?: number;
 };
 
-type ChartItem = {
-  [key: string]: string | number;
-};
-
 type ChartProps = {
   type: "bar" | "pie";
-  data: ChartItem[];
+  data: ChartBarPoint[];
   keys?: string[];
   index?: string;
   tooltip?: "cena" | "broj" | string;
