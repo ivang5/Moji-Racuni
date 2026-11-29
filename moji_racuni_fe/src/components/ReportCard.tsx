@@ -1,14 +1,12 @@
 import { dateTimeFormatter } from "../utils/utils";
 import BellIcon from "../icons/bell-icon.svg";
 import useAuthUser from "../hooks/useAuthUser";
-import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
-import type { ReportListRow } from "../types/api";
+import type { Report } from "../types/api";
 
 type ReportCardProps = Pick<
-  ReportListRow,
-  "id" | "date" | "request" | "closed" | "seen" | "receipt"
+  Report,
+  "id" | "date" | "request" | "closed" | "seen" | "receipt" | "username"
 > & {
-  userId: ReportListRow["user"];
   openModal: (id: number) => void;
 };
 
@@ -19,12 +17,10 @@ const ReportCard = ({
   closed,
   seen,
   receipt,
-  userId,
+  username,
   openModal,
 }: ReportCardProps) => {
-  const { userRole, isAdmin } = useAuthUser();
-  // Ko je podneo prijavu vidi samo ADMIN
-  const { data: reportUser } = useUserByIdQuery(isAdmin ? userId : null);
+  const { userRole } = useAuthUser();
 
   return (
     <div
@@ -56,7 +52,7 @@ const ReportCard = ({
         </span>
         {userRole === "ADMIN" && (
           <span className="d-block report-card__user">
-            Prijavio: {reportUser?.username || "..."}
+            Prijavio: {username}
           </span>
         )}
       </div>

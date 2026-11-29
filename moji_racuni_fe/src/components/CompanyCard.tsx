@@ -1,17 +1,23 @@
 import ImgPlaceholder from "../icons/placeholder-icon.svg";
-import { API_BASE_URL } from "../config";
 import type { CompanyListRow } from "../types/api";
-import useCompanyCardMetaQuery from "../hooks/queries/useCompanyCardMetaQuery";
 
-type CompanyCardProps = CompanyListRow & {
+type CompanyCardProps = Pick<
+  CompanyListRow,
+  "tin" | "name" | "image" | "type" | "visits"
+> & {
   openModal: (tin: number) => void;
 };
 
-const CompanyCard = ({ tin, name, image, openModal }: CompanyCardProps) => {
-  const { data } = useCompanyCardMetaQuery(tin);
-  const companyType = data?.companyType;
-  const companyTypeName = companyType?.name.trim();
-  const companyVisits = data?.companyVisits ?? 0;
+// Red liste ima tip korisnika i broj poseta, pa kartica ne šalje dodatne zahteve
+const CompanyCard = ({
+  tin,
+  name,
+  image,
+  type,
+  visits,
+  openModal,
+}: CompanyCardProps) => {
+  const companyTypeName = type?.name.trim();
 
   return (
     <div className="company-card" onClick={() => openModal(tin)}>
@@ -25,13 +31,13 @@ const CompanyCard = ({ tin, name, image, openModal }: CompanyCardProps) => {
             ? "company-card__img company-card__img--logo"
             : "company-card__img"
         }
-        src={image ? `${API_BASE_URL}/media/${image}` : ImgPlaceholder}
+        src={image ?? ImgPlaceholder}
         alt="logo preduzeća"
       />
       {companyTypeName && (
         <span className="company-card__type">{companyTypeName}</span>
       )}
-      <div className="company-card__visits">Broj poseta: {companyVisits}</div>
+      <div className="company-card__visits">Broj poseta: {visits}</div>
     </div>
   );
 };

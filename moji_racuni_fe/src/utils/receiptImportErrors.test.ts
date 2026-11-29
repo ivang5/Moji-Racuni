@@ -31,8 +31,11 @@ describe("getReceiptImportErrorMessage", () => {
     );
   });
 
-  it("previše zahteva (429) bez koda uvoza", () => {
-    const error = toApiError(429, { detail: "Request was throttled." });
+  it.each([
+    ["kod BE-a", { code: "THROTTLED", detail: "Previše zahteva." }],
+    ["bez tela", null],
+  ])("previše zahteva (429, %s)", (_name, body) => {
+    const error = toApiError(429, body);
 
     expect(getReceiptImportErrorMessage(error)).toBe(
       RECEIPT_IMPORT_THROTTLED_MESSAGE,

@@ -59,8 +59,8 @@ def test_synthetic_receipt_is_parsed_completely():
     parsed = parse(purs_receipt())
 
     assert parsed.invoice_number == INVOICE_NUMBER
-    #* sdcTime je u UTC (08:07:30.123Z); čuva se lokalno vreme označeno kao UTC, bez delova sekunde
-    assert parsed.date == utc(2025, 2, 5, 9, 7, 30)
+    #* sdcTime je u UTC (08:07:30.123Z); čuva se isti trenutak, bez delova sekunde
+    assert parsed.date == utc(2025, 2, 5, 8, 7, 30)
     assert (parsed.total_price, parsed.total_vat) == (SYNTHETIC_TOTAL, SYNTHETIC_TOTAL_VAT)
     assert parsed.company == parser.ParsedCompany(tin=TIN, name="Test Prodavnica Doo")
     assert parsed.unit == parser.ParsedUnit(
@@ -273,14 +273,12 @@ def test_amounts_with_thousands_are_parsed():
 @pytest.mark.parametrize(
     "sdc_time, expected",
     [
-        pytest.param("2025-02-05T08:07:30.123Z", utc(2025, 2, 5, 9, 7, 30), id="zimsko-vreme"),
-        pytest.param("2022-10-19T10:21:04.282Z", utc(2022, 10, 19, 12, 21, 4), id="letnje-vreme"),
-        pytest.param("2024-03-31T00:30:00Z", utc(2024, 3, 31, 1, 30), id="pre-prelaska-na-letnje"),
-        pytest.param("2024-03-31T01:30:00Z", utc(2024, 3, 31, 3, 30), id="posle-prelaska-na-letnje"),
-        pytest.param("2025-02-05T08:07:30", utc(2025, 2, 5, 9, 7, 30), id="bez-zone-je-utc"),
+        pytest.param("2025-02-05T08:07:30.123Z", utc(2025, 2, 5, 8, 7, 30), id="utc"),
+        pytest.param("2022-10-19T12:21:04.282+02:00", utc(2022, 10, 19, 10, 21, 4), id="sa-pomakom"),
+        pytest.param("2025-02-05T08:07:30", utc(2025, 2, 5, 8, 7, 30), id="bez-zone-je-utc"),
     ],
 )
-def test_sdc_time_is_converted_to_local_wall_time(sdc_time, expected):
+def test_sdc_time_is_stored_as_utc(sdc_time, expected):
     assert parse(purs_receipt(sdc_time=sdc_time)).date == expected
 
 

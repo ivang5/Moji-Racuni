@@ -21,20 +21,24 @@ def fake_queries(monkeypatch):
     stats = plots.statistics
 
     def by_time(user, period, unit):
-        key, _, buckets = stats.TIME_UNITS[unit]
-        return [{key: b, "count": (i + 1) * user.factor, "spent": (i + 1) * 10 * user.factor} for i, b in enumerate(buckets)]
+        _, buckets = stats.TIME_UNITS[unit]
+        return [{"bucket": b, "count": (i + 1) * user.factor, "spent": (i + 1) * 10 * user.factor} for i, b in enumerate(buckets)]
 
-    def top(label_key, value_key, labels):
-        return lambda user, period, limit: [
+    def rows(label_key, value_key, labels, user, limit):
+        return [
             {label_key: f"{label} {user.factor}", value_key: (n + 1) * user.factor} for n, label in enumerate(labels)
         ][:limit]
 
+    def top(label_key, labels):
+        value_keys = {"spent": "priceSum", "visits": "receiptCount"}
+        return lambda user, period, limit, order: rows(label_key, value_keys[order], labels, user, limit)
+
     monkeypatch.setattr(stats, "receipts_by_time", by_time)
-    monkeypatch.setattr(stats, "most_spent_companies", top("companyName", "priceSum", ["Alfa", "Beta"]))
-    monkeypatch.setattr(stats, "most_visited_companies", top("companyName", "receiptCount", ["Alfa", "Beta"]))
-    monkeypatch.setattr(stats, "most_spent_types", top("companyType", "priceSum", ["Market"]))
-    monkeypatch.setattr(stats, "most_visited_types", top("companyType", "receiptCount", ["Market"]))
-    monkeypatch.setattr(stats, "most_valuable_items", top("name", "price", ["Mleko", "Hleb"]))
+    monkeypatch.setattr(stats, "top_companies", top("companyName", ["Alfa", "Beta"]))
+    monkeypatch.setattr(stats, "top_types", top("companyType", ["Market"]))
+    monkeypatch.setattr(
+        stats, "most_valuable_items", lambda user, period, limit: rows("name", "price", ["Mleko", "Hleb"], user, limit)
+    )
     monkeypatch.setattr(plots, "DPI", 30)
 
 
@@ -67,21 +71,20 @@ def test_concurrent_requests_get_their_own_plots():
 
 def test_empty_pie_data_does_not_fail(monkeypatch):
     #* Npr. ADMIN nema svoje tipove preduzeća: zbir vrednosti je 0 ili nema vrednosti
-    monkeypatch.setattr(plots.statistics, "most_spent_types", lambda user, period, limit: [])
-    monkeypatch.setattr(
-        plots.statistics, "most_visited_types",
-        lambda user, period, limit: [{"companyType": "Market", "receiptCount": 0}],
-    )
+    def types(user, period, limit, order):
+        return [] if order == "spent" else [{"companyType": "Market", "receiptCount": 0}]
+
+    monkeypatch.setattr(plots.statistics, "top_types", types)
 
     assert set(_plots(1)) == PLOT_NAMES
 
 
 def test_time_series_labels_follow_bucket_numbers():
-    rows = [{"hourNum": 23, "count": 1, "spent": 5}, {"hourNum": 0, "count": 2, "spent": 7}]
+    rows = [{"bucket": 23, "count": 1, "spent": 5}, {"bucket": 0, "count": 2, "spent": 7}]
 
-    assert plots.time_series_data(rows, "hour") == (["23:00", "00:00"], [1, 2], [5, 7])
-    assert plots.time_series_data([{"dayofweek": 7, "count": 1, "spent": 2}], "weekday") == (["Ned"], [1], [2])
-    assert plots.time_series_data([{"monthNum": 5, "count": 1, "spent": 2}], "month") == (["Maj"], [1], [2])
+    assert plots.time_series_data(rows, "hours") == (["23:00", "00:00"], [1, 2], [5, 7])
+    assert plots.time_series_data([{"bucket": 7, "count": 1, "spent": 2}], "weekdays") == (["Ned"], [1], [2])
+    assert plots.time_series_data([{"bucket": 5, "count": 1, "spent": 2}], "months") == (["Maj"], [1], [2])
 
 
 @pytest.mark.parametrize(

@@ -121,16 +121,14 @@ const Login = () => {
       });
     } catch (error) {
       const status = statusOf(error);
-      // Greške validacije sa BE-a (npr. pravila za lozinku, zauzet email)
+      // Greške validacije sa BE-a (npr. zauzeto korisničko ime ili email, pravila za lozinku)
       const fieldErrors = {
         email: fieldError(error, "email"),
         username: fieldError(error, "username"),
         password: fieldError(error, "password"),
       };
 
-      if (status === 409) {
-        validationObj.username = "Korisničko ime već postoji!";
-      } else if (status === 400 && Object.values(fieldErrors).some(Boolean)) {
+      if (status === 400 && Object.values(fieldErrors).some(Boolean)) {
         Object.assign(validationObj, fieldErrors);
       } else if (status === 429) {
         validationObj.server =

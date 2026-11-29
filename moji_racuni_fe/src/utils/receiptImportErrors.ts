@@ -1,6 +1,6 @@
 import { ApiError } from "../api/errors";
 
-// Kodovi grešaka uvoza računa (telo odgovora BE-a: { code, detail })
+// Kodovi grešaka uvoza računa (BE: { code, detail })
 export type ReceiptImportErrorCode =
   | "INVALID_URL"
   | "DUPLICATE"
@@ -32,26 +32,18 @@ export const RECEIPT_IMPORT_THROTTLED_MESSAGE =
 export const RECEIPT_IMPORT_GENERIC_MESSAGE =
   "Došlo je do greške pri unosu računa, pokušajte ponovo!";
 
-const isImportErrorCode = (code: unknown): code is ReceiptImportErrorCode =>
-  typeof code === "string" && code in RECEIPT_IMPORT_ERROR_MESSAGES;
+const isImportErrorCode = (code: string): code is ReceiptImportErrorCode =>
+  code in RECEIPT_IMPORT_ERROR_MESSAGES;
 
 export const getReceiptImportErrorMessage = (error: unknown): string => {
   if (!(error instanceof ApiError)) {
     return RECEIPT_IMPORT_GENERIC_MESSAGE;
   }
-
-  const details = error.details as { code?: unknown } | null;
-  if (
-    details &&
-    typeof details === "object" &&
-    isImportErrorCode(details.code)
-  ) {
-    return RECEIPT_IMPORT_ERROR_MESSAGES[details.code];
+  if (isImportErrorCode(error.code)) {
+    return RECEIPT_IMPORT_ERROR_MESSAGES[error.code];
   }
-
-  if (error.status === 429) {
+  if (error.code === "THROTTLED") {
     return RECEIPT_IMPORT_THROTTLED_MESSAGE;
   }
-
   return RECEIPT_IMPORT_GENERIC_MESSAGE;
 };

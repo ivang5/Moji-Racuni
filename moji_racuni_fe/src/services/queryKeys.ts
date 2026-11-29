@@ -3,11 +3,10 @@ import type {
   DateRange,
   ReceiptFilterParams,
   ReportFilterParams,
-  TimeSeriesValue,
   TimeUnit,
+  TopOrder,
   UserFilterParams,
 } from "../types/api";
-import type { TopOrder } from "./statsService";
 
 // Ključevi ne sadrže korisnika: keš se briše pri svakoj promeni prijavljenog korisnika (tokenStore)
 
@@ -18,7 +17,7 @@ export const receiptKeys = {
     [...receiptKeys.lists(), params] as const,
   details: () => [...receiptKeys.all, "detail"] as const,
   detail: (id: number | null) => [...receiptKeys.details(), id] as const,
-  lastFull: () => [...receiptKeys.all, "last-full"] as const,
+  last: () => [...receiptKeys.all, "last"] as const,
 };
 
 export const reportKeys = {
@@ -51,12 +50,10 @@ export const userKeys = {
 
 export const statsKeys = {
   all: ["stats"] as const,
-  base: (range: DateRange, limit: number) =>
-    [...statsKeys.all, "base", range, limit] as const,
-  plots: (range: DateRange, limit: number) =>
-    [...statsKeys.all, "plots", range, limit] as const,
-  timeSeries: (unit: TimeUnit, value: TimeSeriesValue, range: DateRange) =>
-    [...statsKeys.all, "time-series", unit, value, range] as const,
+  summary: (range: DateRange) => [...statsKeys.all, "summary", range] as const,
+  plots: (range: DateRange) => [...statsKeys.all, "plots", range] as const,
+  timeSeries: (unit: TimeUnit, range: DateRange) =>
+    [...statsKeys.all, "time-series", unit, range] as const,
   topCompanies: (order: TopOrder, range: DateRange, limit: number) =>
     [...statsKeys.all, "top-companies", order, range, limit] as const,
   topCompanyTypes: (order: TopOrder, range: DateRange, limit: number) =>

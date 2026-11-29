@@ -11,15 +11,15 @@ import type {
 export const getUser = (id: number) => request<User>(`/api/users/${id}/`);
 
 export const filterUsers = (params: UserFilterParams) =>
-  request<UserPage>("/api/users/filter/", { query: { ...params } });
+  request<UserPage>("/api/users/", { query: { ...params } });
 
-/** 409 za zauzeto korisničko ime; 400 sa porukama po poljima u ApiError.details. */
+/** Greške validacije (zauzeto korisničko ime, email) su u ApiError.fieldErrors. */
 export const updateUser = (id: number, input: UserUpdateInput) =>
   request<User>(`/api/users/${id}/`, { method: "PUT", json: input });
 
 /** BE poništava sve dotadašnje refresh tokene i vraća nov par za ovu sesiju. */
 export const updateUserPassword = (id: number, input: PasswordChangeInput) =>
-  request<AuthTokens>(`/api/users/update-password/${id}/`, {
+  request<AuthTokens>(`/api/users/${id}/password/`, {
     method: "PUT",
     json: input,
   });

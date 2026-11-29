@@ -1,214 +1,231 @@
-from rest_framework.response import Response
-from rest_framework import viewsets
-from rest_framework import status
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from django.http import Http404
-from django.shortcuts import get_object_or_404
-from .serializers import (
-    ItemSerializer,
-    ReceiptFilterQuerySerializer,
-    ReceiptSerializer,
-    ReportCreateSerializer,
-    ReportFilterQuerySerializer,
-    ReportResponseSerializer,
-    ReportSerializer,
+from rest_framework.exceptions import NotFound
+from rest_framework.response import Response
+
+from moji_racuni_be.permissions import IsAdminRole, IsRegularRole
+from moji_racuni_be.query_params import (
+    PeriodLimitQuerySerializer,
+    PeriodQuerySerializer,
+    QueryParamsMixin,
+    is_schema_request,
+    period,
 )
-from company.api.serializers import CompanySerializer, CompanyUnitSerializer
 from receipt import selectors, statistics
 from receipt.models import Receipt, Report
-from receipt.services.local_time import local_wall_time_now
 from receipt.services.plots import build_statistics_plots
-from receipt.services.purs.exceptions import ReceiptImportError
 from receipt.services.purs import importer
-from moji_racuni_be.listing import paginate
-from moji_racuni_be.permissions import IsAdminRole, IsRegularRole
-from moji_racuni_be.query_params import parse_query, period, query_period, query_period_and_limit
+
+from .serializers import (
+    CompanyStatSerializer,
+    CompanyTypeStatSerializer,
+    ReceiptDetailSerializer,
+    ReceiptImportSerializer,
+    ReceiptListQuerySerializer,
+    ReceiptListSerializer,
+    ReportCreateSerializer,
+    ReportListQuerySerializer,
+    ReportResponseSerializer,
+    ReportSerializer,
+    StatPlotsSerializer,
+    SummarySerializer,
+    TimeSeriesPointSerializer,
+    TimeSeriesQuerySerializer,
+    TopQuerySerializer,
+    ValuableItemSerializer,
+)
 
 
-def _visible_receipts(user):
-    """ADMIN vidi sve račune, REGULAR samo svoje (tuđi račun -> 404)."""
-    return Receipt.objects.all() if selectors.is_admin(user) else Receipt.objects.filter(user=user)
+class ReceiptViewSet(
+    QueryParamsMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
+):
+    """
+    Računi: lista (12 po strani), detalj sa stavkama, prodajnim mestom i preduzećem, brisanje,
+    poslednji račun i uvoz sa PURS-a.
+    """
 
-
-def _visible_reports(user):
-    """ADMIN vidi sve prijave, REGULAR samo svoje (tuđa prijava -> 404)."""
-    return Report.objects.all() if selectors.is_admin(user) else Report.objects.filter(user=user)
-
-
-def _get_or_404(queryset, pk):
-    #* Neispravan ID (npr. tekst) daje 404 umesto 500 (ValueError iz baze)
-    try:
-        return get_object_or_404(queryset, pk=int(pk))
-    except (TypeError, ValueError):
-        raise Http404 from None
-
-
-class ReceiptViewSet(viewsets.ViewSet):
+    query_serializer_classes = {"list": ReceiptListQuerySerializer}
     #* Postavlja ga @action (ScopedRateThrottle ograničava samo akcije sa throttle_scope)
     throttle_scope = None
 
     def get_permissions(self):
         #* Račune unose i poslednji račun gledaju samo REGULAR korisnici
-        if self.action in ('import_receipt', 'retrieve_last'):
+        if self.action in ("import_receipt", "last"):
             return [IsRegularRole()]
         return super().get_permissions()
 
-    @action(detail=False, methods=['post'], url_path='import', url_name='import', throttle_scope='receipt_import')
+    def get_queryset(self):
+        if is_schema_request(self):
+            return Receipt.objects.none()
+        user = self.request.user
+        if self.action == "list":
+            return selectors.filter_receipts(user, self.params, period(self.params))
+        if self.action == "destroy":
+            #* I ADMIN briše samo svoje račune (tuđi -> 404)
+            return user.receipt_set.all()
+        return selectors.with_details(selectors.visible_receipts(user))
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return ReceiptListSerializer
+        if self.action == "import_receipt":
+            return ReceiptImportSerializer
+        return ReceiptDetailSerializer
+
+    @extend_schema(responses={201: ReceiptDetailSerializer})
+    @action(detail=False, methods=["post"], url_path="import", url_name="import", throttle_scope="receipt_import")
     def import_receipt(self, request):
         """
-        Uvoz računa sa linka iz QR koda: {"url": "https://suf.purs.gov.rs/v/?vl=..."}.
-        201 -> {receipt, items, unit, company}; greška -> {"code": "...", "detail": "..."}.
+        Uvoz računa sa linka iz QR koda. Greške: INVALID_URL (400), DUPLICATE (409), NOT_AVAILABLE,
+        UNSUPPORTED_TYPE, PARSE_ERROR (422), PURS_UNAVAILABLE (502).
         """
-        url = request.data.get('url') if hasattr(request.data, 'get') else None
-        try:
-            receipt = importer.import_receipt(request.user, url)
-        except ReceiptImportError as e:
-            return Response({'code': e.code, 'detail': e.detail}, status=e.status_code)
-        unit = receipt.companyUnit
-        return Response(
-            {
-                'receipt': ReceiptSerializer(receipt).data,
-                'items': ItemSerializer(receipt.item_set.order_by('id'), many=True).data,
-                'unit': CompanyUnitSerializer(unit).data,
-                'company': CompanySerializer(unit.company).data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        receipt = importer.import_receipt(request.user, serializer.validated_data.get("url"))
+        receipt = selectors.with_details(Receipt.objects.filter(pk=receipt.pk)).get()
+        return Response(ReceiptDetailSerializer(receipt, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=False, url_path='total-spent', url_name='total-spent')
-    def total_spent(self, request):
-        return Response(statistics.total_spent(request.user, query_period(request)))
-
-    @action(detail=False, url_path='most-spent-day', url_name='most-spent-day')
-    def most_spent_in_a_day(self, request):
-        return Response(statistics.most_spent_in_a_day(request.user, query_period(request)))
-
-    def _time_series(self, request, unit, value_key):
-        return Response(statistics.time_series(request.user, query_period(request), unit, value_key))
-
-    @action(detail=False, url_path='hours-count', url_name='hours-count')
-    def receipts_by_hour(self, request):
-        return self._time_series(request, 'hour', 'count')
-
-    @action(detail=False, url_path='weekdays-count', url_name='weekdays-count')
-    def receipts_by_weekday(self, request):
-        return self._time_series(request, 'weekday', 'count')
-
-    @action(detail=False, url_path='months-count', url_name='months-count')
-    def receipts_by_month(self, request):
-        return self._time_series(request, 'month', 'count')
-
-    @action(detail=False, url_path='hours-spent', url_name='hours-spent')
-    def spent_by_hour(self, request):
-        return self._time_series(request, 'hour', 'spent')
-
-    @action(detail=False, url_path='weekdays-spent', url_name='weekdays-spent')
-    def spent_by_weekday(self, request):
-        return self._time_series(request, 'weekday', 'spent')
-
-    @action(detail=False, url_path='months-spent', url_name='months-spent')
-    def spent_by_month(self, request):
-        return self._time_series(request, 'month', 'spent')
-
-    @action(detail=False, url_path='filter', url_name='filter')
-    def filter_receipts(self, request):
-        params = parse_query(ReceiptFilterQuerySerializer, request)
-        receipts = selectors.filter_receipts(request.user, params, period(params))
-        return Response(paginate(receipts, request.query_params.get('page'), 'receipts'))
-
-    @action(detail=False, url_path='plot', url_name='plot')
-    def plot_stat(self, request):
-        #* limit je obavezan zbog FE ugovora; grafikoni imaju fiksan broj stavki
-        date_range, _ = query_period_and_limit(request)
-        return Response(build_statistics_plots(request.user, date_range))
-
-    def retrieve(self, request, pk=None):
-        receipt = _get_or_404(_visible_receipts(request.user), pk)
-        serializer = ReceiptSerializer(receipt)
-        return Response(serializer.data)
-    
-    @action(detail=False, url_path='last', url_name='last')
-    def retrieve_last(self, request):
+    @action(detail=False, url_path="last", url_name="last")
+    def last(self, request):
+        """Poslednji račun korisnika; 404 kada nema nijednog."""
         receipt = selectors.last_receipt(request.user)
         if receipt is None:
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        return Response(ReceiptSerializer(receipt).data)
-
-    def destroy(self, request, pk=None):
-        #* I ADMIN briše samo svoje račune (tuđi -> 404)
-        receipt = _get_or_404(request.user.receipt_set, pk)
-        receipt.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+            raise NotFound("Još nemate nijedan račun.")
+        return Response(self.get_serializer(receipt).data)
 
 
-class ItemViewSet(viewsets.ViewSet):
-    @action(detail=True, url_path='receipt', url_name='receipt')
-    def all(self, request, pk=None):
-        receipt = _get_or_404(_visible_receipts(request.user), pk)
-        items = receipt.item_set.all()
-        serializer = ItemSerializer(items, many=True)    
-        return Response(serializer.data)
-    
-    @action(detail=False, url_path='most-valuable', url_name='most-valuable')
-    def most_valuable(self, request):
-        date_range, limit = query_period_and_limit(request)
-        return Response(statistics.most_valuable_items(request.user, date_range, limit))
+class ReportViewSet(
+    QueryParamsMixin,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Prijave nepravilnosti na računu: REGULAR ih podnosi i označava odgovor kao viđen, ADMIN odgovara."""
 
-    @action(detail=False, url_path='most-items', url_name='most-items')
-    def most_items(self, request):
-        return Response(statistics.most_items_on_receipt(request.user, query_period(request)))
+    query_serializer_classes = {"list": ReportListQuerySerializer}
 
-
-class ReportViewSet(viewsets.ViewSet):
     def get_permissions(self):
-        #* Prijave podnose i označavaju kao viđene REGULAR korisnici; odgovara ADMIN
-        if self.action in ('create', 'set_seen'):
+        if self.action in ("create", "seen"):
             return [IsRegularRole()]
-        if self.action in ('update', 'retrieve_last'):
+        if self.action in ("update", "last"):
             return [IsAdminRole()]
         return super().get_permissions()
 
-    @action(detail=False, url_path='filter', url_name='filter')
-    def filter_reports(self, request):
-        params = parse_query(ReportFilterQuerySerializer, request)
-        reports = selectors.filter_reports(request.user, params, period(params))
-        return Response(paginate(reports, request.query_params.get('page'), 'reports'))
+    def get_queryset(self):
+        if is_schema_request(self):
+            return Report.objects.none()
+        user = self.request.user
+        if self.action == "list":
+            return selectors.filter_reports(user, self.params, period(self.params))
+        if self.action == "seen":
+            return user.report_set.select_related("user")
+        return selectors.visible_reports(user).select_related("user")
 
-    def create(self, request):
-        serializer = ReportCreateSerializer(data=request.data, context={'request': request})
+    def get_serializer_class(self):
+        if self.action == "create":
+            return ReportCreateSerializer
+        if self.action == "update":
+            return ReportResponseSerializer
+        return ReportSerializer
+
+    @extend_schema(responses={201: ReportSerializer})
+    def create(self, request, *args, **kwargs):
+        """Nova prijava; korisnika i datum postavlja server."""
+        serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        report = serializer.save(user=request.user, date=local_wall_time_now())
+        report = serializer.save(user=request.user, date=timezone.now().replace(microsecond=0))
         return Response(ReportSerializer(report).data, status=status.HTTP_201_CREATED)
 
-    def retrieve(self, request, pk=None):
-        report = _get_or_404(_visible_reports(request.user), pk)
-        serializer = ReportSerializer(report)
-        return Response(serializer.data)
-    
-    @action(detail=False, url_path='last', url_name='last')
-    def retrieve_last(self, request):
+    @extend_schema(responses=ReportSerializer)
+    def update(self, request, *args, **kwargs):
+        """Odgovor administratora; nov odgovor korisnik još nije video."""
+        report = self.get_object()
+        serializer = self.get_serializer(report, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(seen=False)
+        return Response(ReportSerializer(report).data)
+
+    @extend_schema(request=None, responses=ReportSerializer)
+    @action(detail=True, methods=["put"], url_path="seen", url_name="seen")
+    def seen(self, request, pk=None):
+        """Korisnik je video odgovor na svoju prijavu."""
+        report = self.get_object()
+        report.seen = True
+        report.save(update_fields=["seen"])
+        return Response(ReportSerializer(report).data)
+
+    @action(detail=False, url_path="last", url_name="last")
+    def last(self, request):
+        """Najnovija prijava (ADMIN); 404 kada nema nijedne."""
         report = selectors.last_report()
         if report is None:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            raise NotFound("Još nema nijedne prijave.")
         return Response(ReportSerializer(report).data)
-    
-    def update(self, request, pk=None):
-        report = _get_or_404(Report.objects.all(), pk)
-        serializer = ReportResponseSerializer(report, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        #* Nov odgovor korisnik još nije video
-        serializer.save(seen=False)
-        return Response(ReportSerializer(report).data, status=status.HTTP_200_OK)
-    
-    @action(detail=True, methods=['put'], url_path='set-seen', url_name='set_seen')
-    def set_seen(self, request, pk=None):
-        report = _get_or_404(request.user.report_set, pk)
-        report.seen = True
-        report.save(update_fields=['seen'])
-        serializer = ReportSerializer(report)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-    
-    def destroy(self, request, pk=None):
-        report = _get_or_404(_visible_reports(request.user), pk)
-        report.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StatsViewSet(QueryParamsMixin, viewsets.GenericViewSet):
+    """
+    Statistika za period dateFrom-dateTo (uključive granice). REGULAR: sopstveni računi, ADMIN: računi
+    svih korisnika bez duplikata.
+    """
+
+    #* Rangiranja i vremenske serije su kratke liste (najviše 50 redova), bez paginacije
+    pagination_class = None
+    query_serializer_classes = {
+        "summary": PeriodQuerySerializer,
+        "time_series": TimeSeriesQuerySerializer,
+        "companies": TopQuerySerializer,
+        "company_types": TopQuerySerializer,
+        "items": PeriodLimitQuerySerializer,
+        "plots": PeriodQuerySerializer,
+    }
+
+    def _period(self):
+        return period(self.params)
+
+    def _respond(self, serializer_class, data, many=False):
+        return Response(serializer_class(data, many=many).data)
+
+    @extend_schema(responses=SummarySerializer)
+    @action(detail=False)
+    def summary(self, request):
+        """Osnovna statistika perioda (početna strana, Statistika, PDF)."""
+        return self._respond(SummarySerializer, statistics.summary(request.user, self._period()))
+
+    @extend_schema(responses=TimeSeriesPointSerializer(many=True))
+    @action(detail=False, url_path="time-series", url_name="time-series")
+    def time_series(self, request):
+        """Broj računa i potrošnja po satima (01-23, 00), danima u nedelji ili mesecima."""
+        rows = statistics.receipts_by_time(request.user, self._period(), self.params["unit"])
+        return self._respond(TimeSeriesPointSerializer, rows, many=True)
+
+    @extend_schema(responses=CompanyStatSerializer(many=True))
+    @action(detail=False)
+    def companies(self, request):
+        """Preduzeća sa najviše potrošnje (order=spent) ili računa (order=visits)."""
+        rows = statistics.top_companies(request.user, self._period(), self.params["limit"], self.params["order"])
+        return self._respond(CompanyStatSerializer, rows, many=True)
+
+    @extend_schema(responses=CompanyTypeStatSerializer(many=True))
+    @action(detail=False, url_path="company-types", url_name="company-types")
+    def company_types(self, request):
+        """Lični tipovi preduzeća sa najviše potrošnje ili računa; za ADMIN-a prazna lista."""
+        rows = statistics.top_types(request.user, self._period(), self.params["limit"], self.params["order"])
+        return self._respond(CompanyTypeStatSerializer, rows, many=True)
+
+    @extend_schema(responses=ValuableItemSerializer(many=True))
+    @action(detail=False)
+    def items(self, request):
+        """Najskuplje stavke (po jedna za svaki naziv)."""
+        rows = statistics.most_valuable_items(request.user, self._period(), self.params["limit"])
+        return self._respond(ValuableItemSerializer, rows, many=True)
+
+    @extend_schema(responses=StatPlotsSerializer)
+    @action(detail=False)
+    def plots(self, request):
+        """Grafikoni za PDF izveštaj (PNG u base64)."""
+        return self._respond(StatPlotsSerializer, build_statistics_plots(request.user, self._period()))

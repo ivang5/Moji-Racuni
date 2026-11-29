@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { changeCompanyImage } from "../../services/companyService";
 import { companyKeys } from "../../services/queryKeys";
 
-// Greške (npr. 400 za nedozvoljen format ili veličinu slike) su u ApiError.details.img
+// Greške (npr. nedozvoljen format ili veličina slike) su u ApiError.fieldErrors.img
 const useChangeCompanyImageMutation = () => {
   const queryClient = useQueryClient();
 

@@ -25,6 +25,9 @@ class Receipt(models.Model):
             models.Index(fields=['date'], name='receipt_date_idx'),
         ]
 
+    def __str__(self):
+        return f"Račun #{self.pk}"
+
 class Item(models.Model):
     class MeasurementUnit(models.TextChoices):
         KOM = "KOM"
@@ -54,6 +57,13 @@ class Item(models.Model):
     quantity = models.DecimalField(max_digits=9, decimal_places=3)
     receipt = models.ForeignKey(Receipt, db_column='receipt', on_delete=models.CASCADE, null=False)
 
+    class Meta:
+        #* Stavke računa redom kao na računu
+        ordering = ['id']
+
+    def __str__(self):
+        return self.name
+
 class Report(models.Model):
     date = models.DateTimeField()
     receipt = models.ForeignKey(Receipt, db_column='receipt', on_delete=models.CASCADE, null=False)
@@ -69,4 +79,8 @@ class Report(models.Model):
             models.Index(fields=['user', 'date'], name='report_user_date_idx'),
             models.Index(fields=['date'], name='report_date_idx'),
         ]
+
+    def __str__(self):
+        return f"Prijava #{self.pk}"
+
     

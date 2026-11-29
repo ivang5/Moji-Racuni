@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   capitalize,
   dateBEFormatter,
+  apiDateFormatter,
   dateFormatter,
   dateTimeFormatter,
   formatChartVal,
@@ -103,13 +104,24 @@ describe("formateri datuma", () => {
     expect(dateBEFormatter("2026-12-01")).toBe("2026-12-01");
   });
 
-  it("dateTimeFormatter prikazuje vreme u UTC-u", () => {
-    expect(dateTimeFormatter("2026-03-07T14:05:09Z")).toBe(
+  it("dateTimeFormatter prikazuje vreme u Srbiji (zimsko i letnje računanje)", () => {
+    expect(dateTimeFormatter("2026-03-07T14:05:09+01:00")).toBe(
       "07/03/2026 - 14:05:09",
     );
-    expect(dateTimeFormatter("2026-03-07T14:05:09")).toBe(
+    expect(dateTimeFormatter("2026-03-07T13:05:09Z")).toBe(
       "07/03/2026 - 14:05:09",
     );
+    expect(dateTimeFormatter("2026-07-01T00:30:00+02:00")).toBe(
+      "01/07/2026 - 00:30:00",
+    );
+    expect(dateTimeFormatter("2026-06-30T22:30:00Z")).toBe(
+      "01/07/2026 - 00:30:00",
+    );
+  });
+
+  it("apiDateFormatter vraća datum po vremenu u Srbiji", () => {
+    expect(apiDateFormatter("2026-12-31T23:30:00Z")).toBe("01/01/2027");
+    expect(apiDateFormatter("2026-03-07T10:00:00+01:00")).toBe("07/03/2026");
   });
 });
 
@@ -231,8 +243,8 @@ describe("podaci za grafikone", () => {
     expect(
       toTimeSeriesChartData(
         [
-          { hourNum: 9, count: 2 },
-          { hourNum: 0, count: 0 },
+          { bucket: 9, count: 2, spent: 10 },
+          { bucket: 0, count: 0, spent: 0 },
         ],
         "hours",
         "count",
@@ -244,8 +256,8 @@ describe("podaci za grafikone", () => {
     expect(
       toTimeSeriesChartData(
         [
-          { dayofweek: 1, spent: 100 },
-          { dayofweek: 7, spent: 0 },
+          { bucket: 1, count: 1, spent: 100 },
+          { bucket: 7, count: 0, spent: 0 },
         ],
         "weekdays",
         "spent",
@@ -255,7 +267,11 @@ describe("podaci za grafikone", () => {
       { dayofweek: "Ned", spent: 0 },
     ]);
     expect(
-      toTimeSeriesChartData([{ monthNum: 5, count: 1 }], "months", "count"),
+      toTimeSeriesChartData(
+        [{ bucket: 5, count: 1, spent: 5 }],
+        "months",
+        "count",
+      ),
     ).toEqual([{ month: "Maj", count: 1 }]);
   });
 
@@ -263,8 +279,8 @@ describe("podaci za grafikone", () => {
     expect(
       toTimeSeriesChartData(
         [
-          { hourNum: 1, spent: 0 },
-          { hourNum: 2, spent: 0 },
+          { bucket: 1, count: 0, spent: 0 },
+          { bucket: 2, count: 0, spent: 0 },
         ],
         "hours",
         "spent",

@@ -3,19 +3,19 @@ import Dropdown from "react-dropdown";
 import ImgPlaceholder from "../icons/placeholder-icon.svg";
 import EditIcon from "../icons/edit-icon.svg";
 import { formatPrice } from "../utils/utils";
-import { API_BASE_URL } from "../config";
 import useAuthUser from "../hooks/useAuthUser";
-import type { CompanyFull, CompanyType } from "../types/api";
+import type { CompanyDetail, CompanyType } from "../types/api";
 
 type CompanyProps = {
-  companyInfo: CompanyFull;
+  company: CompanyDetail;
   changeCompanyImg: (e: React.ChangeEvent<HTMLInputElement>) => void;
   companyTypes: CompanyType[];
-  changeCompanyType: (typeId: number | "none") => void;
+  /** null uklanja korisnikov tip */
+  changeCompanyType: (typeId: number | null) => void;
 };
 
 const Company = ({
-  companyInfo,
+  company,
   changeCompanyImg,
   companyTypes,
   changeCompanyType,
@@ -23,8 +23,8 @@ const Company = ({
   const companyTypeOptions: string[] = ["Bez tipa"];
   const { userRole } = useAuthUser();
   const imgInput = useRef<HTMLInputElement | null>(null);
-  const currentTypeOption = companyInfo.type
-    ? companyInfo.type.name
+  const currentTypeOption = company.type
+    ? company.type.name
     : companyTypeOptions[0];
 
   companyTypes.forEach((type) => {
@@ -38,9 +38,9 @@ const Company = ({
     const matchedType = companyTypes.find(
       (type) => type.name === selectedOption,
     );
-    const selectedType: number | "none" =
-      selectedOption === "Bez tipa" ? "none" : (matchedType?.id ?? "none");
-    changeCompanyType(selectedType);
+    changeCompanyType(
+      selectedOption === "Bez tipa" ? null : (matchedType?.id ?? null),
+    );
   };
 
   const handleClick = () => {
@@ -51,10 +51,10 @@ const Company = ({
 
   return (
     <div className="company">
-      {companyInfo.company && (
+      {company && (
         <>
           <h4 className="company__title">
-            {companyInfo.company.name} - {companyInfo.company.tin}
+            {company.name} - {company.tin}
           </h4>
           <div className="company__body">
             <div
@@ -76,15 +76,11 @@ const Company = ({
               />
               <img
                 className={
-                  companyInfo.company.image
+                  company.image
                     ? "company__img company__img--logo"
                     : "company__img"
                 }
-                src={
-                  companyInfo.company.image
-                    ? `${API_BASE_URL}${companyInfo.company.image}`
-                    : ImgPlaceholder
-                }
+                src={company.image ?? ImgPlaceholder}
                 alt="logo preduzeća"
               />
               {userRole !== "REGULAR" && (
@@ -92,10 +88,10 @@ const Company = ({
               )}
             </div>
             <div className="fw-bold t-center mb-1">
-              Broj poseta: {companyInfo.visits.visits}
+              Broj poseta: {company.visits}
             </div>
             <div className="fw-bold t-center mb-2">
-              Ukupna potrošnja: {formatPrice(companyInfo.visits.spent ?? 0)} RSD
+              Ukupna potrošnja: {formatPrice(company.spent)} RSD
             </div>
             <div className="company__type-wrapper">
               <span className="company__type-text">Tip: </span>
@@ -108,7 +104,7 @@ const Company = ({
             </div>
             <h5 className="pt-2">Prodajna mesta:</h5>
             <ul className="company__units">
-              {companyInfo.units.map((unit) => (
+              {company.units.map((unit) => (
                 <li key={unit.id} className="company__unit">
                   <h6 className="company__unit-title">
                     #{unit.id} - {unit.name}

@@ -27,9 +27,9 @@ DPI = 400
 WEEKDAY_LABELS = {1: "Pon", 2: "Uto", 3: "Sre", 4: "Čet", 5: "Pet", 6: "Sub", 7: "Ned"}
 MONTH_LABELS = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Maj", 6: "Jun", 7: "Jul", 8: "Avg", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Dec"}
 TIME_LABELS = {
-    "hour": lambda hour: f"{hour:02d}:00",
-    "weekday": WEEKDAY_LABELS.get,
-    "month": MONTH_LABELS.get,
+    "hours": lambda hour: f"{hour:02d}:00",
+    "weekdays": WEEKDAY_LABELS.get,
+    "months": MONTH_LABELS.get,
 }
 MAX_ITEM_LABEL = 30
 
@@ -58,11 +58,10 @@ def format_chart_val(number):
 def time_series_data(rows, unit):
     """
     (labele, broj računa, potrošnja) za bar grafikon po vremenu. Labela se pravi iz broja kante
-    (hourNum/dayofweek/monthNum), pa prati redosled kanti (sati: 01:00 ... 23:00, 00:00).
+    (sat, ISO dan u nedelji, mesec), pa prati redosled kanti (sati: 01:00 ... 23:00, 00:00).
     """
-    key = statistics.TIME_UNITS[unit][0]
     label = TIME_LABELS[unit]
-    return [label(row[key]) for row in rows], [row["count"] for row in rows], [row["spent"] for row in rows]
+    return [label(row["bucket"]) for row in rows], [row["count"] for row in rows], [row["spent"] for row in rows]
 
 
 def pie_data(rows, label_key, value_key):
@@ -162,14 +161,14 @@ def _items_figure(item_labels, item_values):
 
 def build_statistics_plots(user, period):
     """Vraća {"receipts", "spending", "companies", "types", "items"}: PNG slike kodirane u base64."""
-    hours, hr_counts, hr_spent = time_series_data(statistics.receipts_by_time(user, period, "hour"), "hour")
-    weekdays, wd_counts, wd_spent = time_series_data(statistics.receipts_by_time(user, period, "weekday"), "weekday")
-    months, mo_counts, mo_spent = time_series_data(statistics.receipts_by_time(user, period, "month"), "month")
+    hours, hr_counts, hr_spent = time_series_data(statistics.receipts_by_time(user, period, "hours"), "hours")
+    weekdays, wd_counts, wd_spent = time_series_data(statistics.receipts_by_time(user, period, "weekdays"), "weekdays")
+    months, mo_counts, mo_spent = time_series_data(statistics.receipts_by_time(user, period, "months"), "months")
 
-    msc_labels, msc_values = pie_data(statistics.most_spent_companies(user, period, 5), "companyName", "priceSum")
-    mst_labels, mst_values = pie_data(statistics.most_spent_types(user, period, 5), "companyType", "priceSum")
-    mvc_labels, mvc_values = pie_data(statistics.most_visited_companies(user, period, 5), "companyName", "receiptCount")
-    mvt_labels, mvt_values = pie_data(statistics.most_visited_types(user, period, 5), "companyType", "receiptCount")
+    msc_labels, msc_values = pie_data(statistics.top_companies(user, period, 5, "spent"), "companyName", "priceSum")
+    mst_labels, mst_values = pie_data(statistics.top_types(user, period, 5, "spent"), "companyType", "priceSum")
+    mvc_labels, mvc_values = pie_data(statistics.top_companies(user, period, 5, "visits"), "companyName", "receiptCount")
+    mvt_labels, mvt_values = pie_data(statistics.top_types(user, period, 5, "visits"), "companyType", "receiptCount")
 
     item_labels, item_values = items_data(statistics.most_valuable_items(user, period, 10))
 

@@ -93,7 +93,7 @@ const Reports = () => {
   const { mutateAsync: deleteReportMutation } = useDeleteReportMutation();
   const { data: modalReport } = useReportByIdQuery(selectedReportId);
 
-  const reports = data?.reports ?? [];
+  const reports = data?.results ?? [];
   const pageCount = data?.pageCount ?? 0;
   const reportsLoading = isFetching;
 
@@ -363,7 +363,7 @@ const Reports = () => {
                     closed={report.closed}
                     seen={report.seen}
                     receipt={report.receipt}
-                    userId={report.user}
+                    username={report.username}
                     openModal={openModal}
                   />
                 );

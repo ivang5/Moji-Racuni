@@ -1,12 +1,12 @@
 """
-Upiti nad računima i prijavama: računi za statistiku i pretragu, filteri lista, poslednji račun/prijava.
+Upiti nad računima i prijavama: računi za statistiku i pretragu, liste, detalji, poslednji račun/prijava.
 """
-from django.db.models import Min, Q, TextField
+from django.db.models import Count, F, IntegerField, Min, OuterRef, Q, Subquery, TextField
 from django.db.models.functions import Coalesce
 
 from account.models import User
 from moji_racuni_be.listing import NO_FILTER, contains, exact_or_any, ordering
-from receipt.models import Receipt, Report
+from receipt.models import Item, Receipt, Report
 
 
 def is_admin(user):
@@ -32,8 +32,23 @@ def base_receipts(user):
     return Receipt.objects.filter(id__in=first_of_each)
 
 
+def visible_receipts(user):
+    """Računi koje korisnik može da otvori: ADMIN sve, REGULAR samo svoje (tuđi račun -> 404)."""
+    return Receipt.objects.all() if is_admin(user) else Receipt.objects.filter(user=user)
+
+
+def visible_reports(user):
+    """Prijave koje korisnik može da otvori: ADMIN sve, REGULAR samo svoje (tuđa prijava -> 404)."""
+    return Report.objects.all() if is_admin(user) else Report.objects.filter(user=user)
+
+
+def with_details(receipts):
+    """Račun sa prodajnim mestom, preduzećem i stavkama (detalj: 2 upita, bez obzira na broj stavki)."""
+    return receipts.select_related("companyUnit__company").prefetch_related("item_set")
+
+
 # ----------------------------------------------------------
-#  Liste (GET /api/receipts/filter/, /api/reports/filter/)
+#  Liste (GET /api/receipts/, /api/reports/)
 # ----------------------------------------------------------
 
 RECEIPT_ORDER_COLUMNS = {
@@ -44,13 +59,18 @@ RECEIPT_ORDER_COLUMNS = {
     "unitName": "companyUnit__name",
     "tin": "companyUnit__company_id",
 }
-RECEIPT_LIST_FIELDS = ("id", "date", "link", "companyUnit", "user", "totalPrice", "totalVat", "invoiceNumber")
+
+
+def _items_count():
+    items = Item.objects.filter(receipt=OuterRef("pk")).order_by().values("receipt").annotate(count=Count("pk"))
+    return Coalesce(Subquery(items.values("count"), output_field=IntegerField()), 0)
 
 
 def filter_receipts(user, params, period):
     """
     params: validirani parametri (id, unitName, tin, priceFrom, priceTo, orderBy, ascendingOrder).
-    unitName je deo naziva prodajnog mesta ili preduzeća, tin početak PIB-a.
+    unitName je deo naziva prodajnog mesta ili preduzeća, tin početak PIB-a. Red liste ima i naziv
+    prodajnog mesta i preduzeća, PIB i broj stavki (kartica ne šalje dodatne zahteve).
     """
     receipts = base_receipts(user).filter(
         #* Samo računi sa poznatim prodajnim mestom i preduzećem (lista ih prikazuje)
@@ -64,8 +84,14 @@ def filter_receipts(user, params, period):
         receipts = receipts.filter(Q(companyUnit__name__icontains=name) | Q(companyUnit__company__name__icontains=name))
     if params["tin"] != NO_FILTER:
         receipts = receipts.filter(companyUnit__company__tin__startswith=params["tin"])
+    receipts = receipts.annotate(
+        unitName=F("companyUnit__name"),
+        companyName=F("companyUnit__company__name"),
+        companyTin=F("companyUnit__company_id"),
+        itemsCount=_items_count(),
+    )
     order = ordering(params["orderBy"], params["ascendingOrder"], RECEIPT_ORDER_COLUMNS, "date")
-    return receipts.order_by(*order).values(*RECEIPT_LIST_FIELDS)
+    return receipts.order_by(*order)
 
 
 REPORT_ORDER_COLUMNS = {
@@ -77,7 +103,6 @@ REPORT_ORDER_COLUMNS = {
     "seen": "seen",
     "closed": "closed",
 }
-REPORT_LIST_FIELDS = ("id", "date", "request", "response", "closed", "seen", "receipt", "user")
 
 
 def filter_reports(user, params, period):
@@ -96,7 +121,7 @@ def filter_reports(user, params, period):
     reports = exact_or_any(reports, "receipt_id", params["receipt"])
     reports = contains(reports, "request", params["request"])
     order = ordering(params["orderBy"], params["ascendingOrder"], columns, "date")
-    return reports.order_by(*order).values(*REPORT_LIST_FIELDS)
+    return reports.select_related("user").order_by(*order)
 
 
 # ----------------------------------------------------------
@@ -104,10 +129,10 @@ def filter_reports(user, params, period):
 # ----------------------------------------------------------
 
 def last_receipt(user):
-    """Najnoviji račun korisnika (kod istog vremena poslednji unet) ili None."""
-    return Receipt.objects.filter(user=user).order_by("-date", "-id").first()
+    """Najnoviji račun korisnika (kod istog vremena poslednji unet), sa detaljima, ili None."""
+    return with_details(Receipt.objects.filter(user=user)).order_by("-date", "-id").first()
 
 
 def last_report():
     """Najnovija prijava (kod istog vremena poslednja podneta) ili None."""
-    return Report.objects.order_by("-date", "-id").first()
+    return Report.objects.select_related("user").order_by("-date", "-id").first()

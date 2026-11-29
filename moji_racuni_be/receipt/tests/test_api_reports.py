@@ -5,18 +5,19 @@ Prijavljen korisnik bez prava na akciju dobija 403; tuđa prijava se REGULAR kor
 nepostojeća (404).
 """
 import datetime as dt
-from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
 
 from receipt.models import Report
 from receipt.tests.datasets import assert_json
-from receipt.tests.factories import ReceiptFactory, ReportFactory, utc
+from receipt.tests.factories import ReceiptFactory, ReportFactory, local
 
 pytestmark = pytest.mark.django_db
 
-REPORT_FIELDS = {"id", "date", "request", "response", "closed", "seen", "receipt", "user"}
+REPORT_FIELDS = {"id", "date", "request", "response", "closed", "seen", "receipt", "user", "username"}
+
+LIST_URL = "/api/reports/"
 
 FILTER_ALL = {
     "dateFrom": "2025-01-01",
@@ -33,12 +34,12 @@ FILTER_ALL = {
 @pytest.fixture
 def reports(regular_user, other_regular_user):
     """r1, r2 = prijave korisnika `regular` (otvorena; zatvorena sa odgovorom), r3 = prijava `other_regular`."""
-    r1 = ReportFactory(receipt__user=regular_user, date=utc(2025, 4, 1, 10, 0), request="Pogrešan iznos")
+    r1 = ReportFactory(receipt__user=regular_user, date=local(2025, 4, 1, 10, 0), request="Pogrešan iznos")
     r2 = ReportFactory(
-        receipt__user=regular_user, date=utc(2025, 4, 2, 11, 0), request="Nedostaje stavka",
+        receipt__user=regular_user, date=local(2025, 4, 2, 11, 0), request="Nedostaje stavka",
         response="Ispravljeno", closed=True, seen=False,
     )
-    r3 = ReportFactory(receipt__user=other_regular_user, date=utc(2025, 4, 3, 12, 0), request="Pogrešan datum")
+    r3 = ReportFactory(receipt__user=other_regular_user, date=local(2025, 4, 3, 12, 0), request="Pogrešan datum")
     return r1, r2, r3
 
 
@@ -47,48 +48,44 @@ def _ids(rows):
 
 
 # ----------------------------------------------------------
-#  GET /api/reports/ (uklonjeno, FE koristi /api/reports/filter/)
+#  GET /api/reports/ (lista)
 # ----------------------------------------------------------
 
-@pytest.mark.parametrize("client_fixture", ["regular_client", "admin_api_client"])
-def test_reports_list_is_removed(request, client_fixture, reports):
-    client = request.getfixturevalue(client_fixture)
+def test_reports_list_old_filter_path_is_removed(regular_client, reports):
+    #* Lista je na korenu resursa; ranije /api/reports/filter/
+    assert regular_client.get("/api/reports/filter/", FILTER_ALL).status_code == 404
 
-    assert client.get("/api/reports/").status_code == 405
-
-
-# ----------------------------------------------------------
-#  GET /api/reports/filter/
-# ----------------------------------------------------------
 
 def test_reports_filter_regular(regular_client, reports):
     r1, r2, _ = reports
 
-    response = regular_client.get("/api/reports/filter/", FILTER_ALL)
+    response = regular_client.get(LIST_URL, FILTER_ALL)
 
     assert response.status_code == 200
     body = response.json()
-    assert _ids(body["reports"]) == [r1.id, r2.id]
-    #* Raw SQL: closed/seen su 0/1 (ne true/false), datum bez vremenske zone
-    assert_json(body["reports"][1], {
+    assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 2)
+    assert _ids(body["results"]) == [r1.id, r2.id]
+    #* Isti oblik kao detalj: bool true/false, datum sa pomakom lokalne zone; username podnosioca
+    assert_json(body["results"][1], {
         "id": r2.id,
-        "date": "2025-04-02T11:00:00",
+        "date": "2025-04-02T11:00:00+02:00",
         "request": "Nedostaje stavka",
         "response": "Ispravljeno",
-        "closed": 1,
-        "seen": 0,
+        "closed": True,
+        "seen": False,
         "receipt": r2.receipt_id,
         "user": r2.user_id,
+        "username": "regular",
     })
 
 
 def test_reports_filter_admin(admin_api_client, reports):
     r1, r2, r3 = reports
 
-    all_rows = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, "ascendingOrder": "desc"}).json()["reports"]
-    by_user = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, "user": "other"}).json()["reports"]
-    by_request = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, "request": "Pogrešan"}).json()["reports"]
-    by_receipt = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, "receipt": r2.receipt_id}).json()["reports"]
+    all_rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "ascendingOrder": "desc"}).json()["results"]
+    by_user = admin_api_client.get(LIST_URL, {**FILTER_ALL, "user": "other"}).json()["results"]
+    by_request = admin_api_client.get(LIST_URL, {**FILTER_ALL, "request": "Pogrešan"}).json()["results"]
+    by_receipt = admin_api_client.get(LIST_URL, {**FILTER_ALL, "receipt": r2.receipt_id}).json()["results"]
 
     assert _ids(all_rows) == [r3.id, r2.id, r1.id]
     assert _ids(by_user) == [r3.id]
@@ -108,14 +105,14 @@ def test_reports_filter_admin_is_case_and_accent_insensitive(admin_api_client, r
     #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente (š = s)
     by_name = dict(zip(["r1", "r2", "r3"], reports))
 
-    rows = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, **params}).json()["reports"]
+    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, **params}).json()["results"]
 
     assert _ids(rows) == [by_name[name].id for name in expected]
 
 
 def test_reports_filter_regular_cannot_filter_by_other_users(regular_client, reports):
     #* Za REGULAR se parametar user ignoriše, vide se samo sopstvene prijave
-    rows = regular_client.get("/api/reports/filter/", {**FILTER_ALL, "user": "other"}).json()["reports"]
+    rows = regular_client.get(LIST_URL, {**FILTER_ALL, "user": "other"}).json()["results"]
 
     assert _ids(rows) == [reports[0].id, reports[1].id]
 
@@ -124,23 +121,26 @@ def test_reports_filter_without_required_params_returns_400(regular_client):
     params = dict(FILTER_ALL)
     del params["request"]
 
-    assert regular_client.get("/api/reports/filter/", params).status_code == 400
+    response = regular_client.get(LIST_URL, params)
+
+    assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"request": ["Parametar je obavezan."]}
 
 
 def test_reports_filter_with_invalid_date_returns_400(regular_client):
-    response = regular_client.get("/api/reports/filter/", {**FILTER_ALL, "dateFrom": "2025-02-30"})
+    response = regular_client.get(LIST_URL, {**FILTER_ALL, "dateFrom": "2025-02-30"})
 
     assert response.status_code == 400
-    assert "dateFrom" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["dateFrom"]
 
 
 @pytest.mark.parametrize("field", ["id", "receipt"])
 def test_reports_filter_by_non_numeric_id_finds_nothing(admin_api_client, reports, field):
-    assert admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, field: "x1"}).json()["reports"] == []
+    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, field: "x1"}).json()["results"] == []
 
 
 def test_reports_filter_by_exact_id(admin_api_client, reports):
-    rows = admin_api_client.get("/api/reports/filter/", {**FILTER_ALL, "id": reports[1].id}).json()["reports"]
+    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": reports[1].id}).json()["results"]
 
     assert _ids(rows) == [reports[1].id]
 
@@ -148,16 +148,16 @@ def test_reports_filter_by_exact_id(admin_api_client, reports):
 def test_reports_filter_regular_cannot_sort_by_username(regular_client, reports):
     #* Nepoznat orderBy za REGULAR (username) -> sortiranje po datumu
     rows = regular_client.get(
-        "/api/reports/filter/", {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "desc"}
-    ).json()["reports"]
+        LIST_URL, {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "desc"}
+    ).json()["results"]
 
     assert _ids(rows) == [reports[1].id, reports[0].id]
 
 
 def test_reports_filter_admin_sorts_by_username(admin_api_client, reports):
     rows = admin_api_client.get(
-        "/api/reports/filter/", {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "asc"}
-    ).json()["reports"]
+        LIST_URL, {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "asc"}
+    ).json()["results"]
 
     #* "other_regular" < "regular"; prijave istog korisnika po id-ju
     assert _ids(rows) == [reports[2].id, reports[0].id, reports[1].id]
@@ -173,7 +173,8 @@ def test_report_retrieve_own(regular_client, reports):
     assert response.status_code == 200
     assert set(response.json()) == REPORT_FIELDS
     assert response.json()["request"] == "Pogrešan iznos"
-    assert response.json()["date"] == "2025-04-01T10:00:00Z"
+    assert response.json()["date"] == "2025-04-01T10:00:00+02:00"
+    assert response.json()["username"] == "regular"
 
 
 def test_report_retrieve_admin_sees_any_report(admin_api_client, reports):
@@ -198,31 +199,34 @@ def test_last_report_for_admin(admin_api_client, reports):
     response = admin_api_client.get("/api/reports/last/")
 
     assert response.status_code == 200
-    #* Isti oblik kao GET /api/reports/<id>/ (ReportSerializer). Ranije raw SQL sa pozicionim
-    #* indeksima kolona: closed/seen kao 0/1, datum bez "Z"
+    #* Isti oblik kao GET /api/reports/<id>/
     assert_json(response.json(), {
         "id": r3.id,
-        "date": "2025-04-03T12:00:00Z",
+        "date": "2025-04-03T12:00:00+02:00",
         "request": "Pogrešan datum",
         "response": None,
         "closed": False,
         "seen": False,
         "receipt": r3.receipt_id,
         "user": r3.user_id,
+        "username": "other_regular",
     })
     assert response.json() == admin_api_client.get(f"/api/reports/{r3.id}/").json()
 
 
 def test_last_report_with_same_date_is_the_last_submitted(admin_api_client, regular_user):
     #* Ranije: WHERE date = MAX(date) i prvi red koji baza vrati (proizvoljan kod istog vremena)
-    ReportFactory(receipt__user=regular_user, date=utc(2025, 5, 1, 10, 0))
-    later = ReportFactory(receipt__user=regular_user, date=utc(2025, 5, 1, 10, 0))
+    ReportFactory(receipt__user=regular_user, date=local(2025, 5, 1, 10, 0))
+    later = ReportFactory(receipt__user=regular_user, date=local(2025, 5, 1, 10, 0))
 
     assert admin_api_client.get("/api/reports/last/").json()["id"] == later.id
 
 
 def test_last_report_without_reports_returns_404(admin_api_client):
-    assert admin_api_client.get("/api/reports/last/").status_code == 404
+    response = admin_api_client.get("/api/reports/last/")
+
+    assert response.status_code == 404
+    assert response.json() == {"code": "NOT_FOUND", "detail": "Još nema nijedne prijave."}
 
 
 def test_last_report_for_regular_returns_403(regular_client):
@@ -270,7 +274,7 @@ def test_create_report_without_request_returns_400(regular_client, regular_user)
     response = regular_client.post("/api/reports/", {"receipt": receipt.id}, format="json")
 
     assert response.status_code == 400
-    assert "request" in response.json()
+    assert response.json()["fieldErrors"] == {"request": ["Polje je obavezno."]}
 
 
 def test_create_report_by_admin_returns_403(admin_api_client, regular_user):
@@ -289,7 +293,11 @@ def test_create_report_for_foreign_receipt_is_rejected(regular_client, other_reg
 
     #* Tuđi račun se ponaša kao nepostojeći
     assert response.status_code == 400
-    assert_json(response.json(), {"receipt": [f'Invalid pk "{receipt.id}" - object does not exist.']})
+    assert response.json() == {
+        "code": "VALIDATION_ERROR",
+        "detail": "Podaci nisu ispravni.",
+        "fieldErrors": {"receipt": ["Izabrani podatak ne postoji."]},
+    }
     assert not Report.objects.filter(receipt=receipt).exists()
 
 
@@ -299,11 +307,10 @@ def test_create_report_date_is_set_by_server(regular_client, regular_user):
     response = regular_client.post("/api/reports/", {"receipt": receipt.id, "request": "Bez datuma"}, format="json")
 
     assert response.status_code == 201
-    #* Kao i vreme računa: lokalno (srpsko) vreme označeno kao UTC, bez mikrosekundi
-    local_now = timezone.now().astimezone(ZoneInfo("Europe/Belgrade")).replace(tzinfo=dt.timezone.utc)
+    #* Trenutak podnošenja (u bazi UTC), bez mikrosekundi
     report_date = Report.objects.get(id=response.json()["id"]).date
     assert report_date.microsecond == 0
-    assert abs(report_date - local_now) < dt.timedelta(minutes=1)
+    assert abs(report_date - timezone.now()) < dt.timedelta(minutes=1)
 
 
 # ----------------------------------------------------------
@@ -355,7 +362,7 @@ def test_update_report_without_response_returns_400(admin_api_client, reports, p
     response = admin_api_client.put(f"/api/reports/{reports[0].id}/", payload, format="json")
 
     assert response.status_code == 400
-    assert "response" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["response"]
 
 
 def test_update_unknown_report_returns_404(admin_api_client):
@@ -391,13 +398,13 @@ def test_regular_cannot_respond_to_or_close_own_report(regular_client, reports):
 
 
 # ----------------------------------------------------------
-#  PUT /api/reports/<id>/set-seen/
+#  PUT /api/reports/<id>/seen/
 # ----------------------------------------------------------
 
 def test_set_seen_on_own_report(regular_client, reports):
     r2 = reports[1]
 
-    response = regular_client.put(f"/api/reports/{r2.id}/set-seen/")
+    response = regular_client.put(f"/api/reports/{r2.id}/seen/")
 
     assert response.status_code == 200
     assert response.json()["seen"] is True
@@ -406,13 +413,13 @@ def test_set_seen_on_own_report(regular_client, reports):
 
 
 def test_set_seen_by_admin_returns_403(admin_api_client, reports):
-    assert admin_api_client.put(f"/api/reports/{reports[1].id}/set-seen/").status_code == 403
+    assert admin_api_client.put(f"/api/reports/{reports[1].id}/seen/").status_code == 403
 
 
 def test_set_seen_on_foreign_report_is_forbidden(regular_client, reports):
     r3 = reports[2]
 
-    response = regular_client.put(f"/api/reports/{r3.id}/set-seen/")
+    response = regular_client.put(f"/api/reports/{r3.id}/seen/")
 
     assert response.status_code == 404
     r3.refresh_from_db()
@@ -440,3 +447,15 @@ def test_admin_deletes_any_report(admin_api_client, reports):
 
 def test_delete_unknown_report_returns_404(admin_api_client):
     assert admin_api_client.delete("/api/reports/999999/").status_code == 404
+
+
+@pytest.mark.parametrize("reports_count", [1, 12])
+def test_reports_list_query_count_does_not_depend_on_rows(admin_api_client, regular_user, django_assert_num_queries, reports_count):
+    #* Prijava + COUNT + stranica; korisničko ime podnosioca je u istom upitu (ranije zahtev po kartici)
+    for i in range(reports_count):
+        ReportFactory(receipt__user=regular_user, date=local(2025, 4, 1 + i, 10, 0))
+
+    with django_assert_num_queries(3):
+        rows = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"]
+
+    assert [row["username"] for row in rows] == ["regular"] * reports_count

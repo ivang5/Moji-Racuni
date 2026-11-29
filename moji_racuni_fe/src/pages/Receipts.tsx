@@ -19,7 +19,7 @@ import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useReceiptsListQuery from "../hooks/queries/useReceiptsListQuery";
-import useReceiptFullQuery from "../hooks/queries/useReceiptFullQuery";
+import useReceiptDetailQuery from "../hooks/queries/useReceiptDetailQuery";
 import useDeleteReceiptMutation from "../hooks/mutations/useDeleteReceiptMutation";
 import useCreateReportMutation from "../hooks/mutations/useCreateReportMutation";
 
@@ -93,10 +93,10 @@ const Receipts = () => {
   const { mutateAsync: deleteReceiptMutation } = useDeleteReceiptMutation();
   const { mutateAsync: createReportMutation } = useCreateReportMutation();
 
-  const receipts = data?.receipts ?? [];
+  const receipts = data?.results ?? [];
   const pageCount = data?.pageCount ?? 0;
   const receiptsLoading = isFetching;
-  const { data: modalReceipt } = useReceiptFullQuery(selectedReceiptId);
+  const { data: modalReceipt } = useReceiptDetailQuery(selectedReceiptId);
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -165,11 +165,11 @@ const Receipts = () => {
       return;
     }
 
-    if (!modalReceipt?.receipt) {
+    if (!modalReceipt) {
       return;
     }
 
-    const currentReceipt = modalReceipt.receipt;
+    const currentReceipt = modalReceipt;
 
     // Datum prijave postavlja server
     const report = {
@@ -343,7 +343,9 @@ const Receipts = () => {
                     date={receipt.date}
                     totalPrice={receipt.totalPrice}
                     totalVat={receipt.totalVat}
-                    companyUnitId={receipt.companyUnit}
+                    unitName={receipt.unitName}
+                    companyTin={receipt.companyTin}
+                    itemsCount={receipt.itemsCount}
                     openModal={openModal}
                   />
                 );
@@ -361,9 +363,9 @@ const Receipts = () => {
       </div>
       {modalOpen && (
         <div className="modal">
-          {modalReceipt?.receipt ? (
+          {modalReceipt ? (
             <div className="modal__content">
-              <Receipt receiptInfo={modalReceipt} />
+              <Receipt receipt={modalReceipt} />
               {userRole === "REGULAR" && (
                 <div className="modal__options">
                   {!reportOpen && !deletionOpen ? (
@@ -439,8 +441,8 @@ const Receipts = () => {
                             <button
                               className="btn btn-primary btn-primary--red btn-round"
                               onClick={() => {
-                                if (modalReceipt?.receipt) {
-                                  deleteReceipt(modalReceipt.receipt.id);
+                                if (modalReceipt) {
+                                  deleteReceipt(modalReceipt.id);
                                 }
                               }}
                             >

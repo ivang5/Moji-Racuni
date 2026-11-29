@@ -18,7 +18,7 @@ import { downloadBlob } from "../utils/downloadBlob";
 import { getStatPlots } from "../services/statsService";
 import { statsKeys } from "../services/queryKeys";
 import type { PdfWorkerRequest, PdfWorkerResponse } from "../workers/WorkerPDF";
-import useBaseStatsQuery from "../hooks/queries/useBaseStatsQuery";
+import useStatsSummaryQuery from "../hooks/queries/useStatsSummaryQuery";
 import useStatisticsTimeSeriesQuery from "../hooks/queries/useStatisticsTimeSeriesQuery";
 import {
   useStatisticsMostValuableItemsQuery,
@@ -27,9 +27,6 @@ import {
 } from "../hooks/queries/useStatisticsTopQueries";
 import useAuthUser from "../hooks/useAuthUser";
 import useToast from "../hooks/useToast";
-
-// Broj stavki na grafikonima u PDF-u
-const PDF_PLOTS_LIMIT = 10;
 
 const Statistics = () => {
   const [showSpendings, setShowSpendings] = useState(true);
@@ -52,54 +49,28 @@ const Statistics = () => {
     [fromDateStr, toDateStr],
   );
 
-  const baseStatsQuery = useBaseStatsQuery(dateParams);
-  const receiptsByHourQuery = useStatisticsTimeSeriesQuery(
-    "hours",
-    "count",
-    dateParams,
-  );
-  const receiptsByWeekdayQuery = useStatisticsTimeSeriesQuery(
-    "weekdays",
-    "count",
-    dateParams,
-  );
-  const receiptsByMonthQuery = useStatisticsTimeSeriesQuery(
-    "months",
-    "count",
-    dateParams,
-  );
-  const spentByHourQuery = useStatisticsTimeSeriesQuery(
-    "hours",
-    "spent",
-    dateParams,
-  );
-  const spentByWeekdayQuery = useStatisticsTimeSeriesQuery(
-    "weekdays",
-    "spent",
-    dateParams,
-  );
-  const spentByMonthQuery = useStatisticsTimeSeriesQuery(
-    "months",
-    "spent",
-    dateParams,
-  );
+  const baseStatsQuery = useStatsSummaryQuery(dateParams);
+  // Broj računa i potrošnja dolaze u istom odgovoru (jedan zahtev po jedinici vremena)
+  const byHourQuery = useStatisticsTimeSeriesQuery("hours", dateParams);
+  const byWeekdayQuery = useStatisticsTimeSeriesQuery("weekdays", dateParams);
+  const byMonthQuery = useStatisticsTimeSeriesQuery("months", dateParams);
   const mostSpentCompaniesQuery = useStatisticsTopCompaniesQuery(
-    "most-spent",
+    "spent",
     dateParams,
   );
   const mostVisitedCompaniesQuery = useStatisticsTopCompaniesQuery(
-    "most-visited",
+    "visits",
     dateParams,
   );
   // Tipovi preduzeća su lični (ADMIN ih nema), pa se ADMIN-u ta sekcija ne prikazuje ni u PDF-u
   const { isAdmin } = useAuthUser();
   const mostSpentTypesQuery = useStatisticsTopCompanyTypesQuery(
-    "most-spent",
+    "spent",
     dateParams,
     !isAdmin,
   );
   const mostVisitedTypesQuery = useStatisticsTopCompanyTypesQuery(
-    "most-visited",
+    "visits",
     dateParams,
     !isAdmin,
   );
@@ -107,39 +78,22 @@ const Statistics = () => {
     useStatisticsMostValuableItemsQuery(dateParams);
 
   const baseStats = baseStatsQuery.data;
-  const totalSpent = baseStats?.totalSpent.totalSpent ?? 0;
-  const receiptsCount = baseStats?.totalSpent.receiptsCount ?? 0;
+  const totalSpent = baseStats?.totalSpent ?? 0;
+  const receiptsCount = baseStats?.receiptsCount ?? 0;
 
-  const receiptsByHour = toTimeSeriesChartData(
-    receiptsByHourQuery.data ?? [],
-    "hours",
-    "count",
-  );
+  const byHour = byHourQuery.data ?? [];
+  const byWeekday = byWeekdayQuery.data ?? [];
+  const byMonth = byMonthQuery.data ?? [];
+  const receiptsByHour = toTimeSeriesChartData(byHour, "hours", "count");
   const receiptsByWeekday = toTimeSeriesChartData(
-    receiptsByWeekdayQuery.data ?? [],
+    byWeekday,
     "weekdays",
     "count",
   );
-  const receiptsByMonth = toTimeSeriesChartData(
-    receiptsByMonthQuery.data ?? [],
-    "months",
-    "count",
-  );
-  const spentByHour = toTimeSeriesChartData(
-    spentByHourQuery.data ?? [],
-    "hours",
-    "spent",
-  );
-  const spentByWeekday = toTimeSeriesChartData(
-    spentByWeekdayQuery.data ?? [],
-    "weekdays",
-    "spent",
-  );
-  const spentByMonth = toTimeSeriesChartData(
-    spentByMonthQuery.data ?? [],
-    "months",
-    "spent",
-  );
+  const receiptsByMonth = toTimeSeriesChartData(byMonth, "months", "count");
+  const spentByHour = toTimeSeriesChartData(byHour, "hours", "spent");
+  const spentByWeekday = toTimeSeriesChartData(byWeekday, "weekdays", "spent");
+  const spentByMonth = toTimeSeriesChartData(byMonth, "months", "spent");
   const mostSpentCompanies = toPieChartData(
     mostSpentCompaniesQuery.data ?? [],
     (row) => row.companyName,
@@ -209,16 +163,15 @@ const Statistics = () => {
     setPdfGenerating(true);
     try {
       const statPlots = await queryClient.fetchQuery({
-        queryKey: statsKeys.plots(dateParams, PDF_PLOTS_LIMIT),
-        queryFn: () => getStatPlots(dateParams, PDF_PLOTS_LIMIT),
+        queryKey: statsKeys.plots(dateParams),
+        queryFn: () => getStatPlots(dateParams),
       });
       const key = [
         fromDateStr,
         toDateStr,
         baseStatsQuery.dataUpdatedAt,
         mostSpentTypesQuery.dataUpdatedAt,
-        queryClient.getQueryState(statsKeys.plots(dateParams, PDF_PLOTS_LIMIT))
-          ?.dataUpdatedAt,
+        queryClient.getQueryState(statsKeys.plots(dateParams))?.dataUpdatedAt,
       ].join("|");
 
       let blob =
@@ -375,7 +328,7 @@ const Statistics = () => {
                   </li>
                 </ul>
               </div>
-              {baseStats?.totalSpent.receiptsCount !== 0 && (
+              {baseStats?.receiptsCount !== 0 && (
                 <div className="statistics__btn-wrapper">
                   {!pdfReady || pdfGenerating ? (
                     <div className="btn btn-primary btn-round btn-spinner">
@@ -424,8 +377,8 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Ukupno potrošeno</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.totalSpent.totalSpent
-                      ? formatPrice(baseStats.totalSpent.totalSpent)
+                    {baseStats.totalSpent
+                      ? formatPrice(baseStats.totalSpent)
                       : 0}{" "}
                     RSD
                   </span>
@@ -433,8 +386,8 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Potrošeno na PDV</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.totalSpent.totalSpentVat
-                      ? formatPrice(baseStats.totalSpent.totalSpentVat)
+                    {baseStats.totalSpentVat
+                      ? formatPrice(baseStats.totalSpentVat)
                       : 0}{" "}
                     RSD
                   </span>
@@ -442,8 +395,8 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najviše potrošeno u jednom danu</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostSpentInADay.mostSpent
-                      ? formatPrice(baseStats.mostSpentInADay.mostSpent)
+                    {baseStats.mostSpentInADay
+                      ? formatPrice(baseStats.mostSpentInADay)
                       : 0}{" "}
                     RSD
                   </span>
@@ -497,14 +450,14 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Ukupan broj računa</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.totalSpent.receiptsCount}
+                    {baseStats.receiptsCount}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najveći račun</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.totalSpent.mostSpentReceipt
-                      ? formatPrice(baseStats.totalSpent.mostSpentReceipt)
+                    {baseStats.mostSpentReceipt
+                      ? formatPrice(baseStats.mostSpentReceipt)
                       : 0}{" "}
                     RSD
                   </span>
@@ -512,8 +465,8 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Prosečna vrednost računa</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.totalSpent.avgSpentReceipt
-                      ? formatPrice(baseStats.totalSpent.avgSpentReceipt)
+                    {baseStats.avgSpentReceipt
+                      ? formatPrice(baseStats.avgSpentReceipt)
                       : 0}{" "}
                     RSD
                   </span>
@@ -569,20 +522,19 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najposećenije preduzeće</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostVisitedCompaniesInfo[0]?.companyName ??
-                      "Nedovoljno podataka"}
+                    {baseStats.topCompany?.companyName ?? "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Broj posećenih preduzeća</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.visitedCompaniesInfo.companyCount}
+                    {baseStats.companyCount}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Broj posećenih prodajnih mesta</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.visitedCompaniesInfo.unitCount}
+                    {baseStats.unitCount}
                   </span>
                 </div>
               </div>
@@ -648,22 +600,19 @@ const Statistics = () => {
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najskuplja stavka</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostValuableItems[0]?.name ??
-                      "Nedovoljno podataka"}
+                    {baseStats.topItem?.name ?? "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Najviše stavki na jednom računu</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {baseStats.mostItems.mostItems
-                      ? baseStats.mostItems.mostItems
-                      : 0}
+                    {baseStats.mostItems ? baseStats.mostItems : 0}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
                   <h6 className="c-gray">Prosečan broj stavki na računu</h6>
                   <span className="stat-panel__item-val fs-3 fw-bold">
-                    {Math.round(baseStats.mostItems.avgItems ?? 0)}
+                    {Math.round(baseStats.avgItems ?? 0)}
                   </span>
                 </div>
               </div>

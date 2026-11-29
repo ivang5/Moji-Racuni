@@ -14,7 +14,7 @@ import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useCompanyTypesQuery from "../hooks/queries/useCompanyTypesQuery";
 import useCompaniesListQuery from "../hooks/queries/useCompaniesListQuery";
-import useCompanyFullQuery from "../hooks/queries/useCompanyFullQuery";
+import useCompanyDetailQuery from "../hooks/queries/useCompanyDetailQuery";
 import {
   useCreateCompanyTypeMutation,
   useDeleteCompanyTypeMutation,
@@ -112,8 +112,8 @@ const Companies = () => {
   const { mutateAsync: setCompanyTypeMutation } = useSetCompanyTypeMutation();
   const { mutateAsync: changeCompanyImageMutation } =
     useChangeCompanyImageMutation();
-  const { data: modalCompany } = useCompanyFullQuery(selectedCompanyTin);
-  const companies = companiesData?.companies ?? [];
+  const { data: modalCompany } = useCompanyDetailQuery(selectedCompanyTin);
+  const companies = companiesData?.results ?? [];
   const pageCount = companiesData?.pageCount ?? 0;
 
   const showError = (text: string) =>
@@ -194,9 +194,12 @@ const Companies = () => {
     try {
       await createCompanyTypeMutation(companyTypeInfo);
     } catch (error) {
-      if (error instanceof ApiError && error.code === "CONFLICT") {
-        validationObj.name = "Naziv tipa već postoji!";
-        setTypeValidation(validationObj);
+      // Npr. "Već imate tip sa ovim nazivom." (naziv je jedinstven po korisniku)
+      if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
+        setTypeValidation({
+          name: fieldError(error, "name"),
+          description: fieldError(error, "description"),
+        });
         return;
       }
 
@@ -246,7 +249,7 @@ const Companies = () => {
     try {
       await updateCompanyTypeMutation({ id: selectedType.id, input: typeInfo });
     } catch (error) {
-      if (error instanceof ApiError && error.code === "BAD_REQUEST") {
+      if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         setTypeValidationSecondary({
           name: fieldError(error, "name"),
           description: fieldError(error, "description"),
@@ -281,13 +284,13 @@ const Companies = () => {
     });
   };
 
-  const changeCompanyType = async (id: number | "none") => {
-    if (!modalCompany?.company) {
+  const changeCompanyType = async (id: number | null) => {
+    if (!modalCompany) {
       return;
     }
 
     try {
-      await setCompanyTypeMutation({ tin: modalCompany.company.tin, type: id });
+      await setCompanyTypeMutation({ tin: modalCompany.tin, type: id });
     } catch {
       showError("Tip preduzeća nije promenjen, pokušajte ponovo.");
       return;
@@ -300,11 +303,11 @@ const Companies = () => {
 
   const changeCompanyImg = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const image = e.target.files?.[0];
-    if (!image || !modalCompany?.company) {
+    if (!image || !modalCompany) {
       return;
     }
 
-    const currentCompany = modalCompany.company;
+    const currentCompany = modalCompany;
     // Isti fajl mora moći ponovo da se izabere posle greške
     e.target.value = "";
 
@@ -432,6 +435,8 @@ const Companies = () => {
                     tin={company.tin}
                     name={company.name}
                     image={company.image}
+                    type={company.type}
+                    visits={company.visits}
                     openModal={openModal}
                   />
                 );
@@ -449,10 +454,10 @@ const Companies = () => {
       </div>
       {modalOpen && (
         <div className="modal">
-          {modalCompany?.company ? (
+          {modalCompany ? (
             <div className="modal__content">
               <Company
-                companyInfo={modalCompany}
+                company={modalCompany}
                 changeCompanyImg={changeCompanyImg}
                 companyTypes={companyTypes}
                 changeCompanyType={changeCompanyType}

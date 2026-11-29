@@ -1,8 +1,8 @@
-import type { BaseStats, StatPlots } from "../types/api";
+import type { StatPlots, StatsSummary } from "../types/api";
 
 export type PdfWorkerRequest = {
   statPlots: StatPlots;
-  baseStats: BaseStats;
+  baseStats: StatsSummary;
   fromDate: Date;
   toDate: Date;
   showCompanyTypes: boolean;

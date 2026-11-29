@@ -1,6 +1,7 @@
 """
-Testovi: preduzeća i prodajna mesta (/api/companies/..., /api/company/units/...).
-Kreiranje preko linka računa je u receipt/tests/test_api_receipt_import.py.
+Testovi: preduzeća (/api/companies/...): lista, detalj sa prodajnim mestima, dodela tipa, logo.
+Kreiranje preko linka računa je u receipt/tests/test_api_receipt_import.py, a lični tipovi u
+test_api_company_types.py.
 
 Prijavljen korisnik bez prava na akciju dobija 403, a 401 samo neprijavljen korisnik.
 """
@@ -19,11 +20,23 @@ from receipt.tests.factories import ReceiptFactory
 
 pytestmark = pytest.mark.django_db
 
+LIST_URL = "/api/companies/"
 COMPANY_FILTER_ALL = {"name": "%", "tin": "%", "type": "%", "orderBy": "name", "ascendingOrder": "asc"}
 
 
 def _tins(rows):
     return [row["tin"] for row in rows]
+
+
+def _type(company_type):
+    return {"id": company_type.id, "name": company_type.name, "description": company_type.description}
+
+
+def _unit(unit):
+    return {
+        "id": unit.id, "name": unit.name, "address": unit.address, "place": unit.place,
+        "municipality": unit.municipality, "category": unit.category,
+    }
 
 
 @pytest.fixture
@@ -35,54 +48,104 @@ def alice_client(auth_client, stats_data):
 #  GET /api/companies/<tin>/
 # ----------------------------------------------------------
 
-def test_companies_list_is_removed(regular_client):
-    #* Lista svih preduzeća nije korišćena na FE (FE koristi /api/companies/filter/). Ruta ne postoji
-    #* (404), jer preduzeća nastaju samo uvozom računa (POST /api/receipts/import/)
-    CompanyFactory(tin=100000001, name="Alfa Market")
-
-    assert regular_client.get("/api/companies/").status_code == 404
-
-
 def test_companies_require_authentication(api_client, stats_data):
     assert api_client.get(f"/api/companies/{stats_data.c1.tin}/").status_code == 401
 
 
-def test_company_retrieve(regular_client, stats_data):
-    response = regular_client.get(f"/api/companies/{stats_data.c1.tin}/")
+def test_company_retrieve_has_units_type_and_visits(alice_client, stats_data):
+    d = stats_data
+
+    response = alice_client.get(f"/api/companies/{d.c1.tin}/")
 
     assert response.status_code == 200
-    #* Bez polja type: veza sa tipovima sadrži tipove svih korisnika (alice "Market", bob "Prodavnica")
-    assert response.json() == {"tin": 100000001, "name": "Alfa Market", "image": None}
+    #* Jedan zahtev umesto četiri (preduzeće, prodajna mesta, tip, posete). Tip je samo korisnikov
+    #* (bob "Prodavnica" se ne vidi); posete i potrošnja bez ograničenja perioda (uključuje A_OUT iz 2024)
+    assert_json(response.json(), {
+        "tin": 100000001,
+        "name": "Alfa Market",
+        "image": None,
+        "type": _type(d.alice_market),
+        "visits": 4,
+        "spent": 5119.99,
+        "units": [_unit(d.u1), _unit(d.u2)],
+    })
 
 
-def test_company_retrieve_unknown_returns_404(regular_client):
-    assert regular_client.get("/api/companies/999999999/").status_code == 404
+def test_company_retrieve_admin_deduplicates_and_has_no_type(admin_api_client, stats_data):
+    #* ADMIN: deduplikovani računi kao u ostaloj statistici (B1 je isti račun kao A1); tipovi su lični
+    body = admin_api_client.get(f"/api/companies/{stats_data.c1.tin}/").json()
+
+    assert_json({key: body[key] for key in ("type", "visits", "spent")}, {"type": None, "visits": 4, "spent": 5119.99})
+
+
+def test_company_retrieve_without_visits(alice_client, stats_data):
+    body = alice_client.get(f"/api/companies/{stats_data.c3.tin}/").json()
+
+    assert_json({key: body[key] for key in ("type", "visits", "spent")}, {"type": None, "visits": 0, "spent": 0.0})
+
+
+def test_company_retrieve_query_count(alice_client, stats_data, django_assert_num_queries):
+    #* Prijava + preduzeće sa posetama i potrošnjom + prodajna mesta + tip korisnika
+    with django_assert_num_queries(4):
+        alice_client.get(f"/api/companies/{stats_data.c1.tin}/")
+
+
+@pytest.mark.parametrize("tin", ["999999999", "abc"], ids=["nepostojeci", "neispravan"])
+def test_company_retrieve_unknown_returns_404(regular_client, tin):
+    response = regular_client.get(f"/api/companies/{tin}/")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "NOT_FOUND"
+
+
+@pytest.mark.parametrize("path", ["/api/companies/{tin}/visits/", "/api/company/units/", "/api/company/units/{unit}/"])
+def test_old_company_detail_endpoints_are_removed(alice_client, stats_data, path):
+    #* Prodajna mesta i posete su deo detalja preduzeća
+    url = path.format(tin=stats_data.c1.tin, unit=stats_data.u1.id)
+
+    assert alice_client.get(url, {"tin": stats_data.c1.tin}).status_code == 404
 
 
 # ----------------------------------------------------------
-#  GET /api/companies/filter/
+#  GET /api/companies/ (lista)
 # ----------------------------------------------------------
 
-def test_companies_filter_regular_sees_only_visited_companies(alice_client, stats_data):
-    response = alice_client.get("/api/companies/filter/", COMPANY_FILTER_ALL)
+def test_companies_list_regular_sees_only_visited_companies(alice_client, stats_data):
+    d = stats_data
+
+    response = alice_client.get(LIST_URL, COMPANY_FILTER_ALL)
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["pageCount"], body["pageNum"]) == (1, 1)
-    #* Gama Pekara (samo bob) se ne vidi; raw SQL red: preduzeće bez slike ima image "" (serializer vraća null)
-    assert_json(body["companies"], [
-        {"tin": 100000001, "name": "Alfa Market", "image": ""},
-        {"tin": 100000002, "name": "Beta Apoteka", "image": ""},
+    assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 2)
+    #* Gama Pekara (samo bob) se ne vidi. Red ima sopstveni tip i broj poseta (kartica ne šalje
+    #* dodatne zahteve); preduzeće bez slike ima image null (ranije "")
+    assert_json(body["results"], [
+        {"tin": 100000001, "name": "Alfa Market", "image": None, "type": _type(d.alice_market), "visits": 4},
+        {"tin": 100000002, "name": "Beta Apoteka", "image": None, "type": _type(d.alice_apoteka), "visits": 1},
     ])
 
 
-def test_companies_filter_admin_sees_all_companies(admin_api_client, stats_data):
+def test_companies_list_image_is_absolute_url(alice_client, stats_data):
+    Company.objects.filter(tin=stats_data.c1.tin).update(image="images/logo.png")
+
+    rows = alice_client.get(LIST_URL, COMPANY_FILTER_ALL).json()["results"]
+
+    assert rows[0]["image"] == "http://testserver/media/images/logo.png"
+
+
+def test_companies_list_old_filter_path_is_removed(regular_client):
+    assert regular_client.get("/api/companies/filter/", COMPANY_FILTER_ALL).status_code == 404
+
+
+def test_companies_list_admin_sees_all_companies(admin_api_client, stats_data):
     CompanyFactory(tin=100000009, name="Bez računa")
 
-    rows = admin_api_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "ascendingOrder": "desc"}).json()["companies"]
+    rows = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "ascendingOrder": "desc"}).json()["results"]
 
-    #* Gama Pekara > Bez računa > Beta Apoteka > Alfa Market
+    #* Gama Pekara > Bez računa > Beta Apoteka > Alfa Market; ADMIN nema tipove, posete su svih korisnika
     assert _tins(rows) == [100000003, 100000009, 100000002, 100000001]
+    assert [(row["type"], row["visits"]) for row in rows] == [(None, 1), (None, 0), (None, 1), (None, 4)]
 
 
 @pytest.mark.parametrize(
@@ -94,154 +157,200 @@ def test_companies_filter_admin_sees_all_companies(admin_api_client, stats_data)
         pytest.param({"orderBy": "tin", "ascendingOrder": "desc"}, [100000002, 100000001], id="sort-pib-desc"),
     ],
 )
-def test_companies_filter_params(alice_client, stats_data, params, expected):
-    rows = alice_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, **params}).json()["companies"]
+def test_companies_list_params(alice_client, stats_data, params, expected):
+    rows = alice_client.get(LIST_URL, {**COMPANY_FILTER_ALL, **params}).json()["results"]
 
     assert _tins(rows) == expected
 
 
-def test_companies_filter_by_type_uses_only_own_types(alice_client, auth_client, stats_data):
-    #* "Prodavnica" je bob-ov tip (Alfa Market, Gama Pekara). Ranije je alice preko njega nalazila Alfa Market
-    assert alice_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["companies"] == []
+def test_companies_list_by_type_uses_only_own_types(alice_client, auth_client, stats_data):
+    #* "Prodavnica" je bob-ov tip (Alfa Market, Gama Pekara)
+    assert alice_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["results"] == []
 
-    bob_rows = auth_client(stats_data.bob).get(
-        "/api/companies/filter/", {**COMPANY_FILTER_ALL, "type": "prodavnica"}
-    ).json()["companies"]
+    bob_rows = auth_client(stats_data.bob).get(LIST_URL, {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["results"]
     assert _tins(bob_rows) == [100000001, 100000003]
+    assert {row["type"]["name"] for row in bob_rows} == {"Prodavnica"}
 
 
-def test_companies_filter_sort_by_type_uses_own_types(auth_client, stats_data):
+def test_companies_list_sort_by_type_uses_own_types(auth_client, stats_data):
     d = stats_data
     client = auth_client(d.bob)
     d.c3.type.set([CompanyTypeFactory(user=d.bob, name="Ananas")])
     ReceiptFactory(user=d.bob, companyUnit=d.u3)
 
-    rows = client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "orderBy": "type", "ascendingOrder": "asc"}).json()["companies"]
+    rows = client.get(LIST_URL, {**COMPANY_FILTER_ALL, "orderBy": "type", "ascendingOrder": "asc"}).json()["results"]
 
-    #* bob: Beta Apoteka bez svog tipa (NULL prvi), Gama Pekara "Ananas", Alfa Market "Prodavnica".
-    #* Ranije je Beta Apoteka sortirana po tipu "Apoteka" koji joj je dala alice (posle "Ananas")
+    #* bob: Beta Apoteka bez svog tipa (NULL prvi), Gama Pekara "Ananas", Alfa Market "Prodavnica"
     assert _tins(rows) == [100000002, 100000003, 100000001]
 
 
 def test_company_with_types_of_several_users_is_listed_once(admin_api_client, stats_data):
-    rows = admin_api_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "orderBy": "type"}).json()["companies"]
+    rows = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "orderBy": "type"}).json()["results"]
 
     assert _tins(rows) == [100000001, 100000002, 100000003]
 
 
-def test_companies_filter_pagination(admin_api_client):
+def test_companies_list_pagination(admin_api_client):
     for i in range(13):
         CompanyFactory(tin=100000100 + i, name=f"Preduzeće {i:02d}")
 
-    page1 = admin_api_client.get("/api/companies/filter/", COMPANY_FILTER_ALL).json()
-    page2 = admin_api_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "page": 2}).json()
+    page1 = admin_api_client.get(LIST_URL, COMPANY_FILTER_ALL).json()
+    page2 = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "page": 2}).json()
 
-    assert (page1["pageCount"], len(page1["companies"])) == (2, 12)
-    assert _tins(page2["companies"]) == [100000112]
+    assert (page1["pageCount"], page1["count"], len(page1["results"])) == (2, 13, 12)
+    assert (page2["page"], _tins(page2["results"])) == (2, [100000112])
 
 
-def test_companies_filter_without_required_params_returns_400(regular_client):
-    assert regular_client.get("/api/companies/filter/", {"name": "%"}).status_code == 400
+@pytest.mark.parametrize("companies_count", [1, 12])
+def test_companies_list_query_count_does_not_depend_on_rows(auth_client, regular_user, django_assert_num_queries, companies_count):
+    #* Prijava + COUNT + stranica (sa posetama) + tipovi korisnika za sva preduzeća sa stranice
+    for i in range(companies_count):
+        company = CompanyFactory(tin=100000100 + i, type=[CompanyTypeFactory(user=regular_user)])
+        ReceiptFactory(user=regular_user, companyUnit__company=company)
+
+    client = auth_client(regular_user)
+
+    with django_assert_num_queries(4):
+        rows = client.get(LIST_URL, COMPANY_FILTER_ALL).json()["results"]
+
+    assert len(rows) == companies_count
+    assert all(row["type"] and row["visits"] == 1 for row in rows)
+
+
+def test_companies_list_without_required_params_returns_400(regular_client):
+    response = regular_client.get(LIST_URL, {"name": "%"})
+
+    assert response.status_code == 400
+    assert set(response.json()["fieldErrors"]) == {"tin", "type", "orderBy", "ascendingOrder"}
 
 
 # ----------------------------------------------------------
-#  Statistika preduzeća (golden, skup iz receipt/tests/datasets.py)
+#  Statistika preduzeća: GET /api/stats/companies/ (golden, skup iz receipt/tests/datasets.py)
 # ----------------------------------------------------------
+
+STATS_URL = "/api/stats/companies/"
+
 
 def _company_row(receipt_count, price_sum, unit_count, tin, name):
-    return {"receiptCount": receipt_count, "priceSum": price_sum, "unitCount": unit_count, "companyTin": tin, "companyName": name}
+    return {"companyTin": tin, "companyName": name, "receiptCount": receipt_count, "priceSum": price_sum, "unitCount": unit_count}
 
 
 ALFA_ALICE = _company_row(3, 4120.0, 2, 100000001, "Alfa Market")
 BETA_ALICE = _company_row(1, 250.5, 1, 100000002, "Beta Apoteka")
 
 
-def test_visited_companies(alice_client, admin_api_client):
-    assert_json(alice_client.get("/api/companies/visited/", PERIOD).json(), {"companyCount": 2, "unitCount": 3})
-    #* ADMIN: bez deduplikacije, ali B1 je u istom prodajnom mestu kao A1 pa ne menja brojeve
-    assert_json(admin_api_client.get("/api/companies/visited/", PERIOD).json(), {"companyCount": 3, "unitCount": 4})
+def _top(client, order, limit=5):
+    return client.get(STATS_URL, {**PERIOD, "order": order, "limit": limit}).json()
 
 
-def test_most_spent_and_most_visited_companies_regular(alice_client):
-    assert_json(alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), [ALFA_ALICE, BETA_ALICE])
-    assert_json(alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 1}).json(), [ALFA_ALICE])
-    assert_json(alice_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), [ALFA_ALICE, BETA_ALICE])
+def test_top_companies_regular(alice_client):
+    assert_json(_top(alice_client, "spent"), [ALFA_ALICE, BETA_ALICE])
+    assert_json(_top(alice_client, "spent", limit=1), [ALFA_ALICE])
+    assert_json(_top(alice_client, "visits"), [ALFA_ALICE, BETA_ALICE])
 
 
-def test_most_spent_and_most_visited_companies_other_regular(auth_client, stats_data):
+def test_top_companies_other_regular(auth_client, stats_data):
     client = auth_client(stats_data.bob)
     alfa = _company_row(1, 1000.0, 1, 100000001, "Alfa Market")
     gama = _company_row(1, 500.0, 1, 100000003, "Gama Pekara")
 
-    assert_json(client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), [alfa, gama])
+    assert_json(_top(client, "spent"), [alfa, gama])
     #* Isti broj poseta -> sekundarno po iznosu
-    assert_json(client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), [alfa, gama])
+    assert_json(_top(client, "visits"), [alfa, gama])
 
 
-def test_most_spent_and_most_visited_companies_admin(admin_api_client, stats_data):
+def test_top_companies_admin(admin_api_client, stats_data):
     gama = _company_row(1, 500.0, 1, 100000003, "Gama Pekara")
     expected = [ALFA_ALICE, gama, BETA_ALICE]
 
-    assert_json(admin_api_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), expected)
-    assert_json(admin_api_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), expected)
+    assert_json(_top(admin_api_client, "spent"), expected)
+    assert_json(_top(admin_api_client, "visits"), expected)
 
 
-@pytest.mark.parametrize("path", ["/api/companies/most-spent/", "/api/companies/most-visited/"])
-def test_most_spent_visited_companies_bad_params_return_400(regular_client, path):
-    assert regular_client.get(path, {"dateFrom": "2025-01-01", "limit": 5}).status_code == 400
-    assert regular_client.get(path, {**PERIOD, "limit": "x"}).status_code == 400
+@pytest.mark.parametrize(
+    "params, field",
+    [
+        pytest.param({"dateFrom": "2025-01-01", "order": "spent", "limit": 5}, "dateTo", id="bez-datuma-do"),
+        pytest.param({**PERIOD, "order": "spent", "limit": "x"}, "limit", id="limit-nije-broj"),
+        pytest.param({**PERIOD, "order": "most-spent", "limit": 5}, "order", id="nepoznat-order"),
+        pytest.param({**PERIOD, "limit": 5}, "order", id="bez-order"),
+    ],
+)
+def test_top_companies_bad_params_return_400(regular_client, params, field):
+    response = regular_client.get(STATS_URL, params)
+
+    assert response.status_code == 400
+    assert list(response.json()["fieldErrors"]) == [field]
 
 
-def test_company_visits(alice_client, admin_api_client, stats_data):
-    tin = stats_data.c1.tin
-    #* Bez filtera po periodu (uključuje A_OUT iz 2024). ADMIN: deduplikovani računi kao u ostaloj
-    #* statistici, B1 (isti račun kao A1) se ne računa; ranije bez deduplikacije: 5 poseta, 6119.99
-    assert_json(alice_client.get(f"/api/companies/{tin}/visits/").json(), {"visits": 4, "spent": 5119.99})
-    assert_json(admin_api_client.get(f"/api/companies/{tin}/visits/").json(), {"visits": 4, "spent": 5119.99})
-    assert_json(alice_client.get(f"/api/companies/{stats_data.c3.tin}/visits/").json(), {"visits": 0, "spent": None})
+@pytest.mark.parametrize("path", ["/api/companies/visited/", "/api/companies/most-spent/", "/api/companies/most-visited/"])
+def test_old_company_statistics_endpoints_are_removed(regular_client, path):
+    assert regular_client.get(path, {**PERIOD, "limit": 5}).status_code == 404
 
 
 # ----------------------------------------------------------
-#  PUT /api/companies/<tin>/change-type/
+#  PUT /api/companies/<tin>/type/
 # ----------------------------------------------------------
 
-def test_change_type_replaces_only_own_type(alice_client, stats_data):
+def _set_type(client, company, type_id):
+    return client.put(f"/api/companies/{company.tin}/type/", {"type": type_id}, format="json")
+
+
+def test_set_type_replaces_only_own_type(alice_client, stats_data):
     d = stats_data
 
-    response = alice_client.put(f"/api/companies/{d.c1.tin}/change-type/", {"type": d.alice_apoteka.id}, format="json")
+    response = _set_type(alice_client, d.c1, d.alice_apoteka.id)
 
     assert response.status_code == 200
-    assert response.json() == {"tin": d.c1.tin, "name": d.c1.name, "image": None}
+    #* Odgovor je detalj preduzeća sa novim tipom
+    assert response.json()["type"] == _type(d.alice_apoteka)
     #* alice "Market" zamenjen sa "Apoteka", bob "Prodavnica" ostaje
     assert sorted(t.id for t in d.c1.type.all()) == sorted([d.alice_apoteka.id, d.bob_prodavnica.id])
 
 
-def test_change_type_none_removes_own_type(alice_client, stats_data):
+def test_set_type_null_removes_own_type(alice_client, stats_data):
     d = stats_data
 
-    response = alice_client.put(f"/api/companies/{d.c1.tin}/change-type/", {"type": "none"}, format="json")
+    response = _set_type(alice_client, d.c1, None)
 
     assert response.status_code == 200
+    assert response.json()["type"] is None
     assert list(d.c1.type.all()) == [d.bob_prodavnica]
 
 
-def test_change_type_to_type_of_other_user_returns_404(alice_client, stats_data):
+@pytest.mark.parametrize("value", ["foreign", "abc", 999999], ids=["tip-drugog-korisnika", "tekst", "nepostojeci"])
+def test_set_type_to_invalid_type_returns_400(alice_client, stats_data, value):
+    #* Ranije: tuđi ili nepostojeći tip -> 404, tekst -> 500
     d = stats_data
+    type_id = d.bob_prodavnica.id if value == "foreign" else value
 
-    response = alice_client.put(f"/api/companies/{d.c2.tin}/change-type/", {"type": d.bob_prodavnica.id}, format="json")
+    response = _set_type(alice_client, d.c2, type_id)
 
-    assert response.status_code == 404
+    assert response.status_code == 400
+    assert list(response.json()["fieldErrors"]) == ["type"]
     assert list(d.c2.type.all()) == [d.alice_apoteka]
 
 
-def test_change_type_of_unknown_company_returns_404(alice_client, stats_data):
-    response = alice_client.put("/api/companies/999999999/change-type/", {"type": "none"}, format="json")
+def test_set_type_without_type_returns_400(alice_client, stats_data):
+    response = alice_client.put(f"/api/companies/{stats_data.c1.tin}/type/", {}, format="json")
+
+    assert response.json()["fieldErrors"] == {"type": ["Polje je obavezno."]}
+
+
+def test_set_type_of_unknown_company_returns_404(alice_client, stats_data):
+    response = alice_client.put("/api/companies/999999999/type/", {"type": None}, format="json")
+
+    assert response.status_code == 404
+
+
+def test_old_change_type_path_is_removed(alice_client, stats_data):
+    response = alice_client.put(f"/api/companies/{stats_data.c1.tin}/change-type/", {"type": "none"}, format="json")
 
     assert response.status_code == 404
 
 
 # ----------------------------------------------------------
-#  PUT /api/companies/<tin>/change-img/ (ADMIN)
+#  PUT /api/companies/<tin>/image/ (ADMIN)
 # ----------------------------------------------------------
 
 def _image_upload(name="logo.png", fmt="PNG", size=(4, 4), content_type="image/png"):
@@ -257,7 +366,7 @@ def media_root(settings, tmp_path):
 
 
 def _change_img(client, company, upload):
-    return client.put(f"/api/companies/{company.tin}/change-img/", {"img": upload}, format="multipart")
+    return client.put(f"/api/companies/{company.tin}/image/", {"img": upload}, format="multipart")
 
 
 @pytest.mark.parametrize(
@@ -273,7 +382,8 @@ def test_admin_changes_company_image(admin_api_client, media_root, fmt, content_
     company.refresh_from_db()
     #* Ime fajla je nasumično (uuid), ekstenzija prema stvarnom formatu slike
     assert re.fullmatch(rf"images/[0-9a-f]{{32}}\.{extension}", company.image.name)
-    assert response.json()["image"] == f"/media/{company.image.name}"
+    #* Apsolutni URL slike (ranije detalj "/media/...", a lista "images/...")
+    assert response.json()["image"] == f"http://testserver/media/{company.image.name}"
     assert (media_root / company.image.name).exists()
 
 
@@ -309,10 +419,10 @@ def test_change_company_image_rejects_invalid_upload(admin_api_client, media_roo
     company = CompanyFactory(tin=100000001)
     data = {"img": upload} if upload is not None else {}
 
-    response = admin_api_client.put(f"/api/companies/{company.tin}/change-img/", data, format="multipart")
+    response = admin_api_client.put(f"/api/companies/{company.tin}/image/", data, format="multipart")
 
     assert response.status_code == 400
-    assert "img" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["img"]
     company.refresh_from_db()
     assert not company.image
     assert not (media_root / "images").exists()
@@ -328,9 +438,25 @@ def test_change_company_image_rejects_too_large_file(admin_api_client, media_roo
     response = _change_img(admin_api_client, company, upload)
 
     assert response.status_code == 400
-    assert response.json() == {"img": ["Slika može imati najviše 2 MB."]}
+    assert response.json()["fieldErrors"] == {"img": ["Slika može imati najviše 2 MB."]}
     company.refresh_from_db()
     assert not company.image
+
+
+@pytest.mark.parametrize(
+    "upload, message",
+    [
+        pytest.param(SimpleUploadedFile("logo.png", b"nije slika", content_type="image/png"), "Fajl nije ispravna slika.", id="nije-slika"),
+        pytest.param(None, "Polje je obavezno.", id="bez-fajla"),
+    ],
+)
+def test_change_company_image_errors_are_in_serbian(admin_api_client, media_root, upload, message):
+    company = CompanyFactory(tin=100000001)
+    data = {"img": upload} if upload is not None else {}
+
+    response = admin_api_client.put(f"/api/companies/{company.tin}/image/", data, format="multipart")
+
+    assert response.json()["fieldErrors"] == {"img": [message]}
 
 
 def test_regular_cannot_change_company_image(regular_client, media_root):
@@ -344,60 +470,23 @@ def test_regular_cannot_change_company_image(regular_client, media_root):
 
 
 # ----------------------------------------------------------
-#  DELETE /api/companies/<tin>/ (uklonjeno, FE ga ne koristi)
+#  Izmena i brisanje preduzeća i prodajnih mesta ne postoje
 # ----------------------------------------------------------
 
 @pytest.mark.parametrize("client_fixture", ["admin_api_client", "regular_client"])
-def test_company_delete_is_removed(request, client_fixture):
+def test_company_delete_and_update_are_not_allowed(request, client_fixture):
     client = request.getfixturevalue(client_fixture)
     company = CompanyFactory()
 
     assert client.delete(f"/api/companies/{company.tin}/").status_code == 405
+    assert client.put(f"/api/companies/{company.tin}/", {"name": "x"}, format="json").status_code == 405
     assert Company.objects.filter(tin=company.tin).exists()
 
 
-# ----------------------------------------------------------
-#  /api/company/units/
-# ----------------------------------------------------------
-
-def test_company_units_by_tin(regular_client, stats_data):
-    d = stats_data
-
-    response = regular_client.get("/api/company/units/", {"tin": d.c1.tin})
-
-    assert response.status_code == 200
-    assert [u["id"] for u in response.json()] == [d.u1.id, d.u2.id]
-    assert response.json()[0] == {
-        "id": d.u1.id,
-        "name": "Alfa Market 1",
-        "address": "Bulevar Oslobođenja 1",
-        "place": "Novi Sad",
-        "municipality": "Novi Sad",
-        "category": "Promet\nProdaja",
-        "company": d.c1.tin,
-    }
-
-
-def test_company_units_without_tin_returns_400(regular_client):
-    assert regular_client.get("/api/company/units/").status_code == 400
-
-
-def test_company_unit_retrieve(regular_client, stats_data):
-    response = regular_client.get(f"/api/company/units/{stats_data.u3.id}/")
-
-    assert response.status_code == 200
-    assert response.json()["name"] == "Beta Apoteka Centar"
-
-
-def test_company_unit_retrieve_unknown_returns_404(regular_client):
-    assert regular_client.get("/api/company/units/999999/").status_code == 404
-
-
 @pytest.mark.parametrize("client_fixture", ["admin_api_client", "regular_client"])
-def test_company_unit_delete_is_removed(request, client_fixture):
-    #* Brisanje prodajnog mesta nije korišćeno na FE
+def test_company_unit_endpoints_are_removed(request, client_fixture):
     client = request.getfixturevalue(client_fixture)
     unit = CompanyUnitFactory()
 
-    assert client.delete(f"/api/company/units/{unit.id}/").status_code == 405
+    assert client.delete(f"/api/company/units/{unit.id}/").status_code == 404
     assert CompanyUnit.objects.filter(id=unit.id).exists()

@@ -1,4 +1,4 @@
-import { dateFormatter } from "../utils/utils";
+import { apiDateFormatter } from "../utils/utils";
 import type { User as UserModel } from "../types/api";
 
 type UserProps = {
@@ -11,7 +11,7 @@ const User = ({ userInfo }: UserProps) => {
       <h4 className="user__title">Korisnik #{userInfo.id}</h4>
       <div className="user__body">
         <p className="user__date fw-bold">
-          Korisnik od: {dateFormatter(userInfo.date_joined)}
+          Korisnik od: {apiDateFormatter(userInfo.date_joined)}
         </p>
         <div className="user__info">
           Status:{" "}

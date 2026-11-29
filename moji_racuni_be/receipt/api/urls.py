@@ -1,11 +1,12 @@
-from django.urls import path, include
-from .views import ReceiptViewSet, ItemViewSet, ReportViewSet
-from rest_framework.routers import DefaultRouter
+from django.urls import include, path
+from rest_framework.routers import SimpleRouter
 
-router = DefaultRouter()
+from .views import ReceiptViewSet, ReportViewSet, StatsViewSet
+
+router = SimpleRouter()
 router.register('receipts', ReceiptViewSet, basename='receipts')
-router.register('items', ItemViewSet, basename='receipt-items')
 router.register('reports', ReportViewSet, basename='reports')
+router.register('stats', StatsViewSet, basename='stats')
 
 urlpatterns = [
     path('', include(router.urls)),

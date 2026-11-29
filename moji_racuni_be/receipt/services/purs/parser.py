@@ -17,7 +17,6 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from moji_racuni_be.transliteration import cyrillic_to_latin
 from receipt.models import Item
-from receipt.services.local_time import to_local_wall_time
 
 from .exceptions import InvalidReceiptUrl, ReceiptNotAvailable, ReceiptParseError, UnsupportedReceiptType
 
@@ -215,13 +214,13 @@ def _parse_tin(value):
 
 
 def _parse_sdc_time(value):
-    """sdcTime (ISO 8601, UTC) -> lokalno vreme označeno kao UTC (vidi local_time.py)."""
+    """sdcTime (ISO 8601, UTC) -> vreme u UTC-u, bez delova sekunde."""
     if not isinstance(value, str):
         raise ReceiptParseError()
     moment = dt.datetime.fromisoformat(value.strip())
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=dt.timezone.utc)
-    return to_local_wall_time(moment)
+        moment = moment.replace(tzinfo=dt.UTC)
+    return moment.astimezone(dt.UTC).replace(microsecond=0)
 
 
 def _number(value):

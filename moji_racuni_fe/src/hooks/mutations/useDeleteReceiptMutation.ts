@@ -14,7 +14,7 @@ const useDeleteReceiptMutation = () => {
         exact: true,
       });
       queryClient.invalidateQueries({ queryKey: receiptKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: receiptKeys.lastFull() });
+      queryClient.invalidateQueries({ queryKey: receiptKeys.last() });
       queryClient.invalidateQueries({ queryKey: statsKeys.all });
     },
   });

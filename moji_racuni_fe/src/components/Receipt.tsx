@@ -1,30 +1,32 @@
 import { dateTimeFormatter, formatPrice } from "../utils/utils";
-import type { Item, ReceiptFull } from "../types/api";
+import type { Item, ReceiptDetail } from "../types/api";
 
 type ReceiptProps = {
-  receiptInfo: ReceiptFull;
+  receipt: ReceiptDetail;
   fullWidth?: boolean;
 };
 
-// Komadi se prikazuju kao ceo broj, mere (kg, l...) sa decimalama koje je BE vratio
+// Komadi se prikazuju kao ceo broj, mere (kg, l...) sa tri decimale (kao u bazi)
 const formatQuantity = (item: Item) =>
   item.measurementUnit === "KOM"
-    ? Math.round(Number(item.quantity))
-    : item.quantity;
+    ? Math.round(item.quantity)
+    : item.quantity.toFixed(3);
 
-const Receipt = ({ receiptInfo, fullWidth = false }: ReceiptProps) => {
+const Receipt = ({ receipt, fullWidth = false }: ReceiptProps) => {
   return (
     <div className={`receipt${fullWidth ? " receipt--full-width" : ""}`}>
-      <h4 className="receipt__title">Račun #{receiptInfo.receipt.id}</h4>
+      <h4 className="receipt__title">Račun #{receipt.id}</h4>
       <div className="receipt__body">
         <h5 className="pt-1 t-center">
-          {receiptInfo.company.name} - {receiptInfo.company.tin}
+          {receipt.company
+            ? `${receipt.company.name} - ${receipt.company.tin}`
+            : "Nepoznato preduzeće"}
         </h5>
         <p className="receipt__date fw-bold">
-          {dateTimeFormatter(receiptInfo.receipt.date)}
+          {dateTimeFormatter(receipt.date)}
         </p>
         <ul className="receipt__items pt-1">
-          {receiptInfo.items.map((item) => (
+          {receipt.items.map((item) => (
             <li key={item.id} className="receipt__item">
               <p>
                 {item.name} ({item.measurementUnit}) ({item.vatType}%)
@@ -34,9 +36,7 @@ const Receipt = ({ receiptInfo, fullWidth = false }: ReceiptProps) => {
                   <span>{formatPrice(item.price)}</span>
                   <span> ({formatQuantity(item)})</span>
                 </div>
-                <span>
-                  {formatPrice(Number(item.price) * Number(item.quantity))}
-                </span>
+                <span>{formatPrice(item.price * item.quantity)}</span>
               </div>
             </li>
           ))}
@@ -44,16 +44,16 @@ const Receipt = ({ receiptInfo, fullWidth = false }: ReceiptProps) => {
         <div className="receipt__price pt-1">
           <div className="receipt__price-total fw-bold">
             <span>Ukupno:</span>
-            <span>{formatPrice(receiptInfo.receipt.totalPrice)}</span>
+            <span>{formatPrice(receipt.totalPrice)}</span>
           </div>
           <div className="receipt__price-vat fw-bold">
             <span>PDV:</span>
-            <span>{formatPrice(receiptInfo.receipt.totalVat)}</span>
+            <span>{formatPrice(receipt.totalVat)}</span>
           </div>
         </div>
         <a
           className="receipt__link mt-2"
-          href={receiptInfo.receipt.link}
+          href={receipt.link}
           target="_blank"
           rel="noopener noreferrer"
         >

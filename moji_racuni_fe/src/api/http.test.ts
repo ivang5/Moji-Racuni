@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, fieldError } from "./errors";
+import { ApiError, errorMessage, fieldError } from "./errors";
 import { buildUrl, request } from "./http";
 
 const base64url = (value: object) =>
@@ -101,7 +101,7 @@ describe("request: tokeni", () => {
     storeTokens({ access, refresh: "refresh" });
     fetchMock.mockResolvedValue(jsonResponse(200, [{ id: 1 }]));
 
-    await expect(request("/api/company/types/")).resolves.toEqual([{ id: 1 }]);
+    await expect(request("/api/company-types/")).resolves.toEqual([{ id: 1 }]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(authHeader(fetchMock.mock.calls[0]?.[1])).toBe(`Bearer ${access}`);
@@ -149,10 +149,10 @@ describe("request: tokeni", () => {
     storeTokens({ access: makeToken(-60), refresh: "ponisten" });
     fetchMock.mockResolvedValue(jsonResponse(401, { code: "token_not_valid" }));
 
-    const error = await caught(request("/api/company/types/"));
+    const error = await caught(request("/api/company-types/"));
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error.code).toBe("UNAUTHORIZED");
+    expect(error.code).toBe("NOT_AUTHENTICATED");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("authTokens")).toBeNull();
   });
@@ -162,7 +162,7 @@ describe("request: tokeni", () => {
     storeTokens(tokens);
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    const error = await caught(request("/api/company/types/"));
+    const error = await caught(request("/api/company-types/"));
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error.code).toBe("NETWORK_ERROR");
@@ -226,15 +226,15 @@ describe("request: tokeni", () => {
 
     const error = await caught(request("/api/a/"));
 
-    expect(error.code).toBe("UNAUTHORIZED");
+    expect(error.code).toBe("NOT_AUTHENTICATED");
     expect(apiCalls()).toHaveLength(2);
     expect(localStorage.getItem("authTokens")).toBeNull();
   });
 
-  it("bez tokena baca UNAUTHORIZED bez slanja zahteva", async () => {
+  it("bez tokena baca NOT_AUTHENTICATED bez slanja zahteva", async () => {
     const error = await caught(request("/api/a/"));
 
-    expect(error.code).toBe("UNAUTHORIZED");
+    expect(error.code).toBe("NOT_AUTHENTICATED");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -265,34 +265,77 @@ describe("request: odgovori i greške", () => {
   });
 
   it.each([
-    [400, "BAD_REQUEST"],
-    [403, "FORBIDDEN"],
     [404, "NOT_FOUND"],
-    [409, "CONFLICT"],
-    [429, "TOO_MANY_REQUESTS"],
-    [500, "SERVER_ERROR"],
-    [502, "SERVER_ERROR"],
-    [418, "UNKNOWN_ERROR"],
-  ])("status %s postaje ApiError %s", async (status, code) => {
-    fetchMock.mockResolvedValue(jsonResponse(status, { detail: "Poruka" }));
+    [409, "DUPLICATE"],
+    [422, "NOT_AVAILABLE"],
+    [429, "THROTTLED"],
+    [502, "PURS_UNAVAILABLE"],
+  ])("status %s sa kodom BE-a %s", async (status, code) => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(status, { code, detail: "Poruka na srpskom." }),
+    );
 
     const error = await caught(request("/api/a/"));
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ code, status, message: "Poruka" });
-    expect(error.details).toEqual({ detail: "Poruka" });
+    expect(error).toMatchObject({
+      code,
+      status,
+      detail: "Poruka na srpskom.",
+      message: "Poruka na srpskom.",
+      fieldErrors: {},
+    });
   });
 
-  it("telo greške validacije je dostupno po poljima", async () => {
+  it.each([
+    [400, "BAD_REQUEST"],
+    [401, "NOT_AUTHENTICATED"],
+    [403, "PERMISSION_DENIED"],
+    [404, "NOT_FOUND"],
+    [405, "METHOD_NOT_ALLOWED"],
+    [429, "THROTTLED"],
+    [500, "SERVER_ERROR"],
+    [502, "SERVER_ERROR"],
+    [418, "UNKNOWN_ERROR"],
+  ])("odgovor %s bez koda (npr. HTML) postaje %s", async (status, code) => {
     fetchMock.mockResolvedValue(
-      jsonResponse(400, { password: ["Prekratka.", "Previše česta."] }),
+      new Response("<h1>Server Error</h1>", {
+        status,
+        headers: { "Content-Type": "text/html" },
+      }),
+    );
+
+    const error = await caught(request("/api/a/", { auth: false }));
+
+    expect(error).toMatchObject({ code, status, detail: "", fieldErrors: {} });
+  });
+
+  it("greške validacije su dostupne po poljima", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(400, {
+        code: "VALIDATION_ERROR",
+        detail: "Podaci nisu ispravni.",
+        fieldErrors: { password: ["Prekratka.", "Previše česta."] },
+      }),
     );
 
     const error = await caught(request("/api/users/"));
 
+    expect(error.code).toBe("VALIDATION_ERROR");
     expect(fieldError(error, "password")).toBe("Prekratka. Previše česta.");
     expect(fieldError(error, "email")).toBe("");
     expect(fieldError(new Error("x"), "password")).toBe("");
+  });
+
+  it("errorMessage vraća poruku BE-a ili rezervnu poruku", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(404, { code: "NOT_FOUND", detail: "Još nemate račun." }),
+    );
+
+    const error = await caught(request("/api/a/"));
+
+    expect(errorMessage(error, "Rezerva")).toBe("Još nemate račun.");
+    expect(errorMessage(new Error("x"), "Rezerva")).toBe("Rezerva");
   });
 
   it("mrežna greška postaje NETWORK_ERROR", async () => {

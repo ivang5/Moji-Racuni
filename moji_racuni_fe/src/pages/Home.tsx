@@ -15,12 +15,12 @@ import Report from "../components/Report";
 import useToast from "../hooks/useToast";
 import { validateReceiptLink } from "../utils/validators";
 import useAuthUser from "../hooks/useAuthUser";
-import useBaseStatsQuery from "../hooks/queries/useBaseStatsQuery";
-import useLastReceiptFullQuery from "../hooks/queries/useLastReceiptFullQuery";
+import useStatsSummaryQuery from "../hooks/queries/useStatsSummaryQuery";
+import useLastReceiptQuery from "../hooks/queries/useLastReceiptQuery";
 import useLastReportQuery from "../hooks/queries/useLastReportQuery";
 import useImportReceiptMutation from "../hooks/mutations/useImportReceiptMutation";
 import { getReceiptImportErrorMessage } from "../utils/receiptImportErrors";
-import type { BaseStats } from "../types/api";
+import type { StatsSummary } from "../types/api";
 import type { PercentageChanges, TimeSpan } from "../types/ui";
 
 type AddReceiptForm = HTMLFormElement & {
@@ -49,33 +49,27 @@ const change = (oldValue?: number | null, newValue?: number | null) =>
 /** Promena u odnosu na prethodni period (za "Sve" nema prethodnog perioda). */
 const getPercentageChanges = (
   timeSpan: TimeSpan,
-  stats: BaseStats | undefined,
-  previousStats: BaseStats | undefined,
+  stats: StatsSummary | undefined,
+  previousStats: StatsSummary | undefined,
 ): PercentageChanges => {
   if (timeSpan === "all" || !stats || !previousStats) {
     return EMPTY_PERCENTAGE_CHANGES;
   }
 
   return {
-    totalSpent: change(
-      previousStats.totalSpent.totalSpent,
-      stats.totalSpent.totalSpent,
-    ),
-    unitCount: change(
-      previousStats.visitedCompaniesInfo.unitCount,
-      stats.visitedCompaniesInfo.unitCount,
-    ),
+    totalSpent: change(previousStats.totalSpent, stats.totalSpent),
+    unitCount: change(previousStats.unitCount, stats.unitCount),
     mostVisitedCompanyReceiptCount: change(
-      previousStats.mostVisitedCompaniesInfo[0]?.receiptCount,
-      stats.mostVisitedCompaniesInfo[0]?.receiptCount,
+      previousStats.topCompany?.receiptCount,
+      stats.topCompany?.receiptCount,
     ),
     mostVisitedCompanyPriceSum: change(
-      previousStats.mostVisitedCompaniesInfo[0]?.priceSum,
-      stats.mostVisitedCompaniesInfo[0]?.priceSum,
+      previousStats.topCompany?.priceSum,
+      stats.topCompany?.priceSum,
     ),
     mostValuableItemPrice: change(
-      previousStats.mostValuableItems[0]?.price,
-      stats.mostValuableItems[0]?.price,
+      previousStats.topItem?.price,
+      stats.topItem?.price,
     ),
   };
 };
@@ -86,13 +80,14 @@ const Home = () => {
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const { userRole, username } = useAuthUser();
   const { toast, toastOpen, showToast, closeToast } = useToast(10000);
-  const statsQuery = useBaseStatsQuery(getTimeSpanRange(timeSpan));
+  // Jedan zahtev po periodu (trenutni i prethodni, paralelno)
+  const statsQuery = useStatsSummaryQuery(getTimeSpanRange(timeSpan));
   // Za "Sve" nema prethodnog perioda, pa ni procentualne promene
-  const previousStatsQuery = useBaseStatsQuery(
+  const previousStatsQuery = useStatsSummaryQuery(
     getTimeSpanRange(timeSpan, true),
     timeSpan !== "all",
   );
-  const lastReceiptQuery = useLastReceiptFullQuery(userRole === "REGULAR");
+  const lastReceiptQuery = useLastReceiptQuery(userRole === "REGULAR");
   const lastReportQuery = useLastReportQuery(userRole === "ADMIN");
   const importReceiptMutation = useImportReceiptMutation();
 
@@ -109,7 +104,7 @@ const Home = () => {
   const addingReceipt = importReceiptMutation.isPending;
   const receiptLoading = lastReceiptQuery.isFetching;
   const reportLoading = lastReportQuery.isFetching;
-  const lastReceiptInfo = lastReceiptQuery.data;
+  const lastReceipt = lastReceiptQuery.data;
   const lastReport = lastReportQuery.data;
 
   const addReceipt = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -217,8 +212,8 @@ const Home = () => {
               </div>
             ) : (
               <>
-                {lastReceiptInfo ? (
-                  <Receipt receiptInfo={lastReceiptInfo} fullWidth={true} />
+                {lastReceipt ? (
+                  <Receipt receipt={lastReceipt} fullWidth={true} />
                 ) : (
                   <div className="receipt-empty">
                     <h3 className="pb-2">Nije pronađen nijedan račun...</h3>
