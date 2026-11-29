@@ -1,62 +1,73 @@
-import { toApiError } from "../api/errors";
-import type { ReceiptImportResult } from "../types/models";
+import { ApiError } from "../api/errors";
+import { request } from "../api/http";
+import type {
+  Item,
+  Receipt,
+  ReceiptFilterParams,
+  ReceiptFull,
+  ReceiptPage,
+} from "../types/api";
+import { getCompany, getCompanyUnit } from "./companyService";
+import { nullIfNotFound } from "./nullIfNotFound";
 
-const createReceiptService = (api: any, getResponse: any) => {
-  const getReceipt = async (id: number) => {
-    const { response, data } = await api(`/api/receipts/${id}/`);
-    return getResponse(response, data);
-  };
+export const getReceipt = (id: number) =>
+  request<Receipt>(`/api/receipts/${id}/`);
 
-  const getLastReceipt = async () => {
-    const { response, data } = await api("/api/receipts/last/");
-    return getResponse(response, data);
-  };
+/** Poslednji račun korisnika ili null kada nema nijednog (samo REGULAR). */
+export const getLastReceipt = () =>
+  nullIfNotFound(request<Receipt>("/api/receipts/last/"));
 
-  const filterReceipts = async (
-    dateFrom: string,
-    dateTo: string,
-    id: string,
-    unitName: string,
-    tin: string,
-    priceFrom: number,
-    priceTo: number,
-    orderBy: string,
-    ascendingOrder: "asc" | "desc",
-    page: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/receipts/filter?dateFrom=${dateFrom}&dateTo=${dateTo}&id=${id}&unitName=${unitName}&tin=${tin}&priceFrom=${priceFrom}&priceTo=${priceTo}&orderBy=${orderBy}&ascendingOrder=${ascendingOrder}&page=${page}`,
-    );
-    return getResponse(response, data);
-  };
+export const getReceiptItems = (receiptId: number) =>
+  request<Item[]>(`/api/items/${receiptId}/receipt/`);
 
-  // Uvoz računa sa linka iz QR koda: BE jednim preuzimanjem sa PURS-a upisuje preduzeće, prodajno
-  // mesto, račun i stavke. Greška nosi telo odgovora ({ code, detail }) u ApiError.details.
-  const importReceipt = async (url: string): Promise<ReceiptImportResult> => {
-    const { response, data } = await api("/api/receipts/import/", {
-      method: "POST",
-      body: JSON.stringify({ url: url }),
-    });
-    if (response.status !== 201) {
-      throw toApiError(response.status, data, "Unable to import receipt.");
-    }
-    return data;
-  };
+export const filterReceipts = (params: ReceiptFilterParams) =>
+  request<ReceiptPage>("/api/receipts/filter/", { query: { ...params } });
 
-  const deleteReceipt = async (id: number) => {
-    const { response, data } = await api(`/api/receipts/${id}/`, {
-      method: "DELETE",
-    });
-    return getResponse(response, data, 204);
-  };
+/**
+ * Uvoz računa sa linka iz QR koda: BE jednim preuzimanjem sa PURS-a upisuje preduzeće, prodajno
+ * mesto, račun i stavke. Greška nosi telo odgovora ({ code, detail }) u ApiError.details.
+ */
+export const importReceipt = (url: string) =>
+  request<ReceiptFull>("/api/receipts/import/", {
+    method: "POST",
+    json: { url },
+  });
 
-  return {
-    getReceipt,
-    getLastReceipt,
-    filterReceipts,
-    importReceipt,
-    deleteReceipt,
-  };
+export const deleteReceipt = (id: number) =>
+  request<null>(`/api/receipts/${id}/`, { method: "DELETE" });
+
+const missing = (message: string) =>
+  new ApiError(message, { code: "NOT_FOUND", status: 404 });
+
+const loadUnitAndCompany = async (receipt: Receipt) => {
+  if (receipt.companyUnit === null) {
+    throw missing("Receipt has no company unit.");
+  }
+  const unit = await getCompanyUnit(receipt.companyUnit);
+  if (unit.company === null) {
+    throw missing("Company unit has no company.");
+  }
+  const company = await getCompany(unit.company);
+  return { unit, company };
 };
 
-export default createReceiptService;
+export const getReceiptFull = async (id: number): Promise<ReceiptFull> => {
+  const [receipt, items] = await Promise.all([
+    getReceipt(id),
+    getReceiptItems(id),
+  ]);
+  return { receipt, items, ...(await loadUnitAndCompany(receipt)) };
+};
+
+/** Poslednji račun sa stavkama, prodajnim mestom i preduzećem ili null kada nema nijednog. */
+export const getLastReceiptFull = async (): Promise<ReceiptFull | null> => {
+  const receipt = await getLastReceipt();
+  if (!receipt) {
+    return null;
+  }
+  const [items, rest] = await Promise.all([
+    getReceiptItems(receipt.id),
+    loadUnitAndCompany(receipt),
+  ]);
+  return { receipt, items, ...rest };
+};

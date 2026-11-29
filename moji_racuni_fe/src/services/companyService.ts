@@ -1,171 +1,78 @@
-import { toApiError } from "../api/errors";
+import { request } from "../api/http";
+import type {
+  Company,
+  CompanyFilterParams,
+  CompanyFull,
+  CompanyPage,
+  CompanyType,
+  CompanyTypeInput,
+  CompanyUnit,
+  CompanyVisits,
+} from "../types/api";
 
-const createCompanyService = (api: any, getResponse: any) => {
-  const getCompanyUnits = async (tin: string) => {
-    const { response, data } = await api(`/api/company/units/?tin=${tin}`);
-    return getResponse(response, data);
-  };
+export const getCompany = (tin: number) =>
+  request<Company>(`/api/companies/${tin}/`);
 
-  const getUnit = async (id: number) => {
-    const { response, data } = await api(`/api/company/units/${id}/`);
-    return getResponse(response, data);
-  };
+export const getCompanyUnit = (id: number) =>
+  request<CompanyUnit>(`/api/company/units/${id}/`);
 
-  const getCompany = async (tin: string) => {
-    const { response, data } = await api(`/api/companies/${tin}/`);
-    return getResponse(response, data);
-  };
+export const getCompanyUnits = (tin: number) =>
+  request<CompanyUnit[]>("/api/company/units/", { query: { tin } });
 
-  const getCompanyTypes = async () => {
-    const { response, data } = await api("/api/company/types/");
-    return getResponse(response, data);
-  };
+/** Broj poseta i potrošnja korisnika u preduzeću (ADMIN: svih korisnika). */
+export const getCompanyVisits = (tin: number) =>
+  request<CompanyVisits>(`/api/companies/${tin}/visits/`);
 
-  const getTypeForCompany = async (tin: string) => {
-    const { response, data } = await api(
-      `/api/company/types/company/?tin=${tin}`,
-    );
-    return getResponse(response, data);
-  };
+export const filterCompanies = (params: CompanyFilterParams) =>
+  request<CompanyPage>("/api/companies/filter/", { query: { ...params } });
 
-  const getCompanyVisits = async (tin: string) => {
-    const { response, data } = await api(`/api/companies/${tin}/visits/`);
-    return getResponse(response, data);
-  };
-
-  const getVisitedCompaniesInfo = async (dateFrom: string, dateTo: string) => {
-    const { response, data } = await api(
-      `/api/companies/visited/?dateFrom=${dateFrom}&dateTo=${dateTo}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const getMostSpentCompaniesInfo = async (
-    dateFrom: string,
-    dateTo: string,
-    limit: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/companies/most-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}&limit=${limit}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const getMostVisitedCompaniesInfo = async (
-    dateFrom: string,
-    dateTo: string,
-    limit: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/companies/most-visited/?dateFrom=${dateFrom}&dateTo=${dateTo}&limit=${limit}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const getMostSpentTypesInfo = async (
-    dateFrom: string,
-    dateTo: string,
-    limit: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/company/types/most-spent/?dateFrom=${dateFrom}&dateTo=${dateTo}&limit=${limit}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const getMostVisitedTypesInfo = async (
-    dateFrom: string,
-    dateTo: string,
-    limit: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/company/types/most-visited/?dateFrom=${dateFrom}&dateTo=${dateTo}&limit=${limit}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const filterCompanies = async (
-    name: string,
-    tin: string,
-    type: string,
-    orderBy: string,
-    ascendingOrder: "asc" | "desc",
-    page: number,
-  ) => {
-    const { response, data } = await api(
-      `/api/companies/filter/?name=${name}&tin=${tin}&type=${type}&orderBy=${orderBy}&ascendingOrder=${ascendingOrder}&page=${page}`,
-    );
-    return getResponse(response, data);
-  };
-
-  const createCompanyType = async (type: any) => {
-    const { response, data } = await api("/api/company/types/", {
-      method: "POST",
-      body: JSON.stringify(type),
-    });
-    return getResponse(response, data, 201);
-  };
-
-  const deleteCompanyType = async (id: number) => {
-    const { response, data } = await api(`/api/company/types/${id}/`, {
-      method: "DELETE",
-    });
-    return getResponse(response, data, 204);
-  };
-
-  const changeCompanyImage = async (tin: string, image: File) => {
-    const formData = new FormData();
-    formData.append("img", image);
-
-    // Content-Type (sa boundary-jem) za FormData postavlja browser
-    const { response, data } = await api(`/api/companies/${tin}/change-img/`, {
-      method: "PUT",
-      body: formData,
-    });
-    if (response.status !== 200) {
-      throw toApiError(response.status, data, "Unable to change image.");
-    }
-    return data;
-  };
-
-  const changeCompanyType = async (
-    tin: string,
-    typeInfo: { type: number | "none" },
-  ) => {
-    const { response, data } = await api(`/api/companies/${tin}/change-type/`, {
-      method: "PUT",
-      body: JSON.stringify(typeInfo),
-    });
-    return getResponse(response, data, 200);
-  };
-
-  const changeType = async (id: number, typeInfo: any) => {
-    const { response, data } = await api(`/api/company/types/${id}/`, {
-      method: "PUT",
-      body: JSON.stringify(typeInfo),
-    });
-    return getResponse(response, data, 200);
-  };
-
-  return {
-    getCompanyUnits,
-    getUnit,
-    getCompany,
-    getCompanyTypes,
-    getTypeForCompany,
-    getCompanyVisits,
-    getVisitedCompaniesInfo,
-    getMostSpentCompaniesInfo,
-    getMostVisitedCompaniesInfo,
-    getMostSpentTypesInfo,
-    getMostVisitedTypesInfo,
-    filterCompanies,
-    createCompanyType,
-    deleteCompanyType,
-    changeCompanyImage,
-    changeCompanyType,
-    changeType,
-  };
+/** Logo menja samo ADMIN; greška validacije (format, veličina) je u ApiError.details.img. */
+export const changeCompanyImage = (tin: number, image: File) => {
+  const formData = new FormData();
+  formData.append("img", image);
+  return request<Company>(`/api/companies/${tin}/change-img/`, {
+    method: "PUT",
+    formData,
+  });
 };
 
-export default createCompanyService;
+// --- Tipovi preduzeća (lični, svaki korisnik ima svoje) ---
+
+export const getCompanyTypes = () =>
+  request<CompanyType[]>("/api/company/types/");
+
+/** Tip koji je korisnik dodelio preduzeću ili null. */
+export const getCompanyTypeForCompany = (tin: number) =>
+  request<CompanyType | null>("/api/company/types/company/", {
+    query: { tin },
+  });
+
+/** 409 ako korisnik već ima tip sa istim nazivom. */
+export const createCompanyType = (input: CompanyTypeInput) =>
+  request<CompanyType>("/api/company/types/", { method: "POST", json: input });
+
+export const updateCompanyType = (id: number, input: CompanyTypeInput) =>
+  request<CompanyType>(`/api/company/types/${id}/`, {
+    method: "PUT",
+    json: input,
+  });
+
+export const deleteCompanyType = (id: number) =>
+  request<null>(`/api/company/types/${id}/`, { method: "DELETE" });
+
+/** Dodela tipa preduzeću; "none" uklanja korisnikov tip. */
+export const setCompanyType = (tin: number, type: number | "none") =>
+  request<Company>(`/api/companies/${tin}/change-type/`, {
+    method: "PUT",
+    json: { type },
+  });
+
+export const getCompanyFull = async (tin: number): Promise<CompanyFull> => {
+  const [company, units, type, visits] = await Promise.all([
+    getCompany(tin),
+    getCompanyUnits(tin),
+    getCompanyTypeForCompany(tin),
+    getCompanyVisits(tin),
+  ]);
+  return { company, units, type, visits };
+};

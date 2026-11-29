@@ -1,17 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { TypeAnimation } from "react-type-animation";
 import { getUserOrderCode } from "../utils/utils";
 import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
+import Spinner from "../components/Spinner";
 import Toast from "../components/Toast";
-import { useNavigate, useParams } from "react-router";
 import User from "../components/User";
 import UserCard from "../components/UserCard";
 import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
-import useRoutePageParam from "../hooks/useRoutePageParam";
 import useAuthUser from "../hooks/useAuthUser";
 import useUsersListQuery from "../hooks/queries/useUsersListQuery";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
@@ -24,17 +23,13 @@ type UsersFilterForm = HTMLFormElement & {
 };
 
 const Users = () => {
-  const { page } = useParams();
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [blockingOpen, setBlockingOpen] = useState(false);
 
+  const { isAdmin } = useAuthUser();
   const {
     pageNum,
-    setPageNum,
-    pageNumbers,
-    pageCount,
-    setPageCount,
     searchOpen,
     setSearchOpen,
     sortBy,
@@ -51,47 +46,30 @@ const Users = () => {
       username: "%",
       email: "%",
     },
+    isBlocked: !isAdmin,
   });
 
   const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
   const sortByOptions = ["ID", "Status", "Kor. ime", "Ime", "Prezime", "Email"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
-  const { userRole } = useAuthUser();
-  const navigate = useNavigate();
   const orderBy = getUserOrderCode(sortBy);
   const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
 
-  const { data, isFetching } = useUsersListQuery({
+  const { data, isFetching, isError } = useUsersListQuery({
     id: searchObj.id,
     username: searchObj.username,
     email: searchObj.email,
     orderBy,
     ascendingOrder,
-    pageNum,
+    page: pageNum,
   });
   const { mutateAsync: updateUserMutation } = useUpdateUserMutation();
 
-  const users = data?.users || [];
+  const users = data?.users ?? [];
+  const pageCount = data?.pageCount ?? 0;
   const usersLoading = isFetching;
   const { data: modalUser } = useUserByIdQuery(selectedUserId);
-
-  useEffect(() => {
-    if (data?.pageCount) {
-      setPageCount(data.pageCount);
-    }
-  }, [data?.pageCount, setPageCount]);
-
-  useRoutePageParam({
-    page,
-    setPageNum,
-    navigate,
-    isBlocked: userRole !== "ADMIN",
-  });
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageNum]);
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -137,16 +115,23 @@ const Users = () => {
       return;
     }
 
-    const userInfo = {
+    const input = {
       username: modalUser.username,
-      first_name: modalUser.first_name || "",
-      last_name: modalUser.last_name || "",
       email: modalUser.email,
       is_active: !modalUser.is_active,
     };
-    const newUser = await updateUserMutation({ id, userInfo });
-    setBlockingOpen(false);
-    setModalOpen(false);
+    let newUser;
+    try {
+      newUser = await updateUserMutation({ id, input });
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "Status korisnika nije promenjen, pokušajte ponovo.",
+        error: true,
+      });
+      return;
+    }
+    resetModal();
     showToast({
       title: "Uspešno",
       text: newUser.is_active
@@ -226,16 +211,15 @@ const Users = () => {
           </div>
           {usersLoading ? (
             <div className="users__items-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           ) : users.length === 0 ? (
             <div className="users__items-no-results">
-              <h4>Nije pronađen nijedan korisnik.</h4>
+              <h4>
+                {isError
+                  ? "Korisnici nisu učitani, pokušajte ponovo."
+                  : "Nije pronađen nijedan korisnik."}
+              </h4>
             </div>
           ) : (
             <div className="users__items">
@@ -246,16 +230,16 @@ const Users = () => {
                     id={user.id}
                     username={user.username}
                     email={user.email}
-                    active={user.is_active}
+                    active={Boolean(user.is_active)}
                     openModal={openModal}
                   />
                 );
               })}
             </div>
           )}
-          {pageNumbers && !usersLoading && pageCount > 1 && (
+          {!usersLoading && pageCount > 1 && (
             <Paginator
-              pageNumbers={pageNumbers}
+              pageCount={pageCount}
               activePage={pageNum}
               path="/korisnici"
             />
@@ -309,12 +293,7 @@ const Users = () => {
             </div>
           ) : (
             <div className="modal-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           )}
           <span
@@ -326,7 +305,12 @@ const Users = () => {
         </div>
       )}
       {toastOpen && (
-        <Toast title={toast.title} text={toast.text} close={closeToast} />
+        <Toast
+          title={toast.title}
+          text={toast.text}
+          error={toast.error}
+          close={closeToast}
+        />
       )}
     </div>
   );

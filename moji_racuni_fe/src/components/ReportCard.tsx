@@ -2,13 +2,13 @@ import { dateTimeFormatter } from "../utils/utils";
 import BellIcon from "../icons/bell-icon.svg";
 import useAuthUser from "../hooks/useAuthUser";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
-import type { ReportListItemView } from "../types/viewModels";
+import type { ReportListRow } from "../types/api";
 
 type ReportCardProps = Pick<
-  ReportListItemView,
+  ReportListRow,
   "id" | "date" | "request" | "closed" | "seen" | "receipt"
 > & {
-  userId: ReportListItemView["user"];
+  userId: ReportListRow["user"];
   openModal: (id: number) => void;
 };
 
@@ -22,8 +22,9 @@ const ReportCard = ({
   userId,
   openModal,
 }: ReportCardProps) => {
-  const { userRole } = useAuthUser();
-  const { data: reportUser } = useUserByIdQuery(userId);
+  const { userRole, isAdmin } = useAuthUser();
+  // Ko je podneo prijavu vidi samo ADMIN
+  const { data: reportUser } = useUserByIdQuery(isAdmin ? userId : null);
 
   return (
     <div

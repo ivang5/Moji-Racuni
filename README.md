@@ -47,6 +47,7 @@ npm run lint         # ESLint
 npm test             # Vitest (jednom; npm run test:watch za watch režim)
 npm run build        # produkcioni build u dist/ (npm run preview ga servira na portu 3000)
 npm run format       # Prettier
+npm run knip         # nekorišćeni fajlovi, export-i i zavisnosti
 ```
 
 ## Zavisnosti (backend):

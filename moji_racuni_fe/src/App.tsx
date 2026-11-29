@@ -1,64 +1,55 @@
-import "./App.css";
-import { BrowserRouter as Router, Routes, Route } from "react-router";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Route, Routes } from "react-router";
 import PrivateRoute from "./utils/PrivateRoute";
 import { AuthProvider } from "./context/AuthContext";
-import Home from "./pages/Home";
-import Login from "./pages/Login";
 import Header from "./components/Header";
-import Receipts from "./pages/Receipts";
-import NotFound from "./pages/NotFound";
-import Profile from "./pages/Profile";
-import Reports from "./pages/Reports";
-import Companies from "./pages/Companies";
-import Users from "./pages/Users";
-import Statistics from "./pages/Statistics";
+import Spinner from "./components/Spinner";
+
+// Stranice se učitavaju tek kada zatrebaju (Statistika vuče biblioteku za grafikone)
+const Home = lazy(() => import("./pages/Home"));
+const Login = lazy(() => import("./pages/Login"));
+const Receipts = lazy(() => import("./pages/Receipts"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Companies = lazy(() => import("./pages/Companies"));
+const Users = lazy(() => import("./pages/Users"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Statistics = lazy(() => import("./pages/Statistics"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+const PageFallback = () => (
+  <div className="l-container">
+    <div className="stat-panel-empty">
+      <Spinner />
+    </div>
+  </div>
+);
 
 function App() {
   return (
-    <Router>
+    <BrowserRouter>
       <AuthProvider>
         <Header />
-        <Routes>
-          <Route element={<PrivateRoute />} path="/">
-            <Route element={<Home />} path="/" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/racuni">
-            <Route element={<Receipts />} path="/racuni" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/racuni/strana/:page">
-            <Route element={<Receipts />} path="/racuni/strana/:page" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/prijave">
-            <Route element={<Reports />} path="/prijave" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/prijave/strana/:page">
-            <Route element={<Reports />} path="/prijave/strana/:page" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/preduzeca">
-            <Route element={<Companies />} path="/preduzeca" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/preduzeca/strana/:page">
-            <Route element={<Companies />} path="/preduzeca/strana/:page" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/korisnici">
-            <Route element={<Users />} path="/korisnici" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/korisnici/strana/:page">
-            <Route element={<Users />} path="/korisnici/strana/:page" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/profil">
-            <Route element={<Profile />} path="/profil" />
-          </Route>
-          <Route element={<PrivateRoute />} path="/statistika">
-            <Route element={<Statistics />} path="/statistika" />
-          </Route>
-          <Route element={<Login />} path="/prijava" />
-          <Route path="*" element={<PrivateRoute />}>
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route element={<PrivateRoute />}>
+              <Route index element={<Home />} />
+              <Route path="racuni" element={<Receipts />} />
+              <Route path="racuni/strana/:page" element={<Receipts />} />
+              <Route path="prijave" element={<Reports />} />
+              <Route path="prijave/strana/:page" element={<Reports />} />
+              <Route path="preduzeca" element={<Companies />} />
+              <Route path="preduzeca/strana/:page" element={<Companies />} />
+              <Route path="korisnici" element={<Users />} />
+              <Route path="korisnici/strana/:page" element={<Users />} />
+              <Route path="profil" element={<Profile />} />
+              <Route path="statistika" element={<Statistics />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+            <Route path="prijava" element={<Login />} />
+          </Routes>
+        </Suspense>
       </AuthProvider>
-    </Router>
+    </BrowserRouter>
   );
 }
 

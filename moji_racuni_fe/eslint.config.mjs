@@ -18,15 +18,6 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
-    rules: {
-      // Existing code still violates these rules and fixing them means
-      // restructuring components and typing API responses. They are kept
-      // visible as warnings instead of failing the lint run.
-      "@typescript-eslint/no-explicit-any": "warn",
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/preserve-manual-memoization": "warn",
-      "react-hooks/immutability": "warn",
-    },
   },
   {
     files: ["*.{js,mjs,ts,mts}"],

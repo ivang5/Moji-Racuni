@@ -1,28 +1,29 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { TypeAnimation } from "react-type-animation";
 import { getCompanyOrderCode } from "../utils/utils";
 import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
+import Spinner from "../components/Spinner";
 import Toast from "../components/Toast";
-import { useNavigate, useParams } from "react-router";
 import CompanyCard from "../components/CompanyCard";
 import Company from "../components/Company";
 import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
-import useRoutePageParam from "../hooks/useRoutePageParam";
 import useAuthUser from "../hooks/useAuthUser";
 import useCompanyTypesQuery from "../hooks/queries/useCompanyTypesQuery";
 import useCompaniesListQuery from "../hooks/queries/useCompaniesListQuery";
-import useFullCompanyInfoQuery from "../hooks/queries/useFullCompanyInfoQuery";
-import useCreateCompanyTypeMutation from "../hooks/mutations/useCreateCompanyTypeMutation";
-import useUpdateCompanyTypeMutation from "../hooks/mutations/useUpdateCompanyTypeMutation";
-import useDeleteCompanyTypeMutation from "../hooks/mutations/useDeleteCompanyTypeMutation";
-import useChangeCompanyTypeMutation from "../hooks/mutations/useChangeCompanyTypeMutation";
+import useCompanyFullQuery from "../hooks/queries/useCompanyFullQuery";
+import {
+  useCreateCompanyTypeMutation,
+  useDeleteCompanyTypeMutation,
+  useSetCompanyTypeMutation,
+  useUpdateCompanyTypeMutation,
+} from "../hooks/mutations/useCompanyTypeMutations";
 import useChangeCompanyImageMutation from "../hooks/mutations/useChangeCompanyImageMutation";
-import { ApiError } from "../api/errors";
-import type { CompanyTypeView } from "../types/viewModels";
+import { ApiError, fieldError } from "../api/errors";
+import type { CompanyType } from "../types/api";
 
 type TypeValidation = {
   name: string;
@@ -42,12 +43,9 @@ type CompanyTypeForm = HTMLFormElement & {
 };
 
 const Companies = () => {
-  const { page } = useParams();
-  const [selectedType, setSelectedType] = useState<Partial<CompanyTypeView>>(
-    {},
-  );
+  const [selectedType, setSelectedType] = useState<CompanyType | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedCompanyTin, setSelectedCompanyTin] = useState<string | null>(
+  const [selectedCompanyTin, setSelectedCompanyTin] = useState<number | null>(
     null,
   );
   const [modalOpenType, setModalOpenType] = useState(false);
@@ -66,10 +64,6 @@ const Companies = () => {
 
   const {
     pageNum,
-    setPageNum,
-    pageNumbers,
-    pageCount,
-    setPageCount,
     searchOpen,
     setSearchOpen,
     sortBy,
@@ -90,51 +84,40 @@ const Companies = () => {
 
   const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
-  const { userId, isAdmin } = useAuthUser();
+  const { isAdmin } = useAuthUser();
   // Tipovi preduzeća su lični: ADMIN ih nema, pa nema ni pretrage i sortiranja po tipu
   const sortByOptions = isAdmin ? ["Naziv", "PIB"] : ["Naziv", "PIB", "Tip"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
   const { data: companyTypes = [] } = useCompanyTypesQuery();
   const orderBy = getCompanyOrderCode(sortBy);
   const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
-  const { data: companiesData, isFetching: companiesLoading } =
-    useCompaniesListQuery({
-      name: searchObj.name,
-      tin: searchObj.tin,
-      type: searchObj.type,
-      orderBy,
-      ascendingOrder,
-      pageNum,
-    });
+  const {
+    data: companiesData,
+    isFetching: companiesLoading,
+    isError: companiesError,
+  } = useCompaniesListQuery({
+    name: searchObj.name,
+    tin: searchObj.tin,
+    type: searchObj.type,
+    orderBy,
+    ascendingOrder,
+    page: pageNum,
+  });
   const { mutateAsync: createCompanyTypeMutation } =
     useCreateCompanyTypeMutation();
   const { mutateAsync: updateCompanyTypeMutation } =
     useUpdateCompanyTypeMutation();
   const { mutateAsync: deleteCompanyTypeMutation } =
     useDeleteCompanyTypeMutation();
-  const { mutateAsync: changeCompanyTypeMutation } =
-    useChangeCompanyTypeMutation();
+  const { mutateAsync: setCompanyTypeMutation } = useSetCompanyTypeMutation();
   const { mutateAsync: changeCompanyImageMutation } =
     useChangeCompanyImageMutation();
-  const { data: modalCompany } = useFullCompanyInfoQuery(selectedCompanyTin);
-  const companies = companiesData?.companies || [];
-  const navigate = useNavigate();
+  const { data: modalCompany } = useCompanyFullQuery(selectedCompanyTin);
+  const companies = companiesData?.companies ?? [];
+  const pageCount = companiesData?.pageCount ?? 0;
 
-  useEffect(() => {
-    if (companiesData?.pageCount) {
-      setPageCount(companiesData.pageCount);
-    }
-  }, [companiesData?.pageCount, setPageCount]);
-
-  useRoutePageParam({
-    page,
-    setPageNum,
-    navigate,
-  });
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageNum]);
+  const showError = (text: string) =>
+    showToast({ title: "Greška", text, error: true });
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -162,7 +145,7 @@ const Companies = () => {
     });
   };
 
-  const openModal = (companyTin: string) => {
+  const openModal = (companyTin: number) => {
     setModalOpen(true);
     setSelectedCompanyTin(companyTin);
     document.body.style.overflowY = "hidden";
@@ -181,9 +164,6 @@ const Companies = () => {
   const createCompanyType = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget as CompanyTypeForm;
-    if (!userId) {
-      return;
-    }
 
     let valid = true;
     const validationObj: TypeValidation = { name: "", description: "" };
@@ -205,10 +185,10 @@ const Companies = () => {
       return;
     }
 
+    // Vlasnika tipa postavlja server
     const companyTypeInfo = {
       name: form.name.value.trim(),
       description: form.description.value.trim(),
-      user: userId,
     };
 
     try {
@@ -220,7 +200,8 @@ const Companies = () => {
         return;
       }
 
-      throw error;
+      showError("Tip preduzeća nije kreiran, pokušajte ponovo.");
+      return;
     }
 
     setTypeValidation(validationObj);
@@ -234,9 +215,6 @@ const Companies = () => {
   const changeType = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget as CompanyTypeForm;
-    if (!userId) {
-      return;
-    }
 
     let valid = true;
     const validationObj: TypeValidation = { name: "", description: "" };
@@ -259,14 +237,26 @@ const Companies = () => {
     const typeInfo = {
       name: form.name.value.trim(),
       description: form.description.value.trim(),
-      user: userId,
     };
 
-    if (!selectedType.id) {
+    if (!selectedType) {
       return;
     }
 
-    await updateCompanyTypeMutation({ id: selectedType.id, typeInfo });
+    try {
+      await updateCompanyTypeMutation({ id: selectedType.id, input: typeInfo });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "BAD_REQUEST") {
+        setTypeValidationSecondary({
+          name: fieldError(error, "name"),
+          description: fieldError(error, "description"),
+        });
+        return;
+      }
+      showError("Tip preduzeća nije promenjen, pokušajte ponovo.");
+      return;
+    }
+    setTypeValidationSecondary(validationObj);
     setTypeModalMain(true);
     showToast({
       title: "Uspešno",
@@ -275,10 +265,15 @@ const Companies = () => {
   };
 
   const deleteCompanyType = async () => {
-    if (!selectedType.id) {
+    if (!selectedType) {
       return;
     }
-    await deleteCompanyTypeMutation(selectedType.id);
+    try {
+      await deleteCompanyTypeMutation(selectedType.id);
+    } catch {
+      showError("Tip preduzeća nije obrisan, pokušajte ponovo.");
+      return;
+    }
     setTypeModalMain(true);
     showToast({
       title: "Uspešno",
@@ -291,15 +286,12 @@ const Companies = () => {
       return;
     }
 
-    const currentCompany = modalCompany.company;
-
-    const typeInfo = {
-      type: id,
-    };
-    await changeCompanyTypeMutation({
-      tin: currentCompany.tin,
-      typeInfo,
-    });
+    try {
+      await setCompanyTypeMutation({ tin: modalCompany.company.tin, type: id });
+    } catch {
+      showError("Tip preduzeća nije promenjen, pokušajte ponovo.");
+      return;
+    }
     showToast({
       title: "Uspešno",
       text: "Tip preduzeća uspešno promenjen.",
@@ -322,18 +314,10 @@ const Companies = () => {
         image,
       });
     } catch (error) {
-      const details =
-        error instanceof ApiError
-          ? (error.details as Record<string, unknown> | null)
-          : null;
-      const messages = details?.img;
-      showToast({
-        title: "Greška",
-        error: true,
-        text: Array.isArray(messages)
-          ? messages.join(" ")
-          : "Slika preduzeća nije promenjena, pokušajte ponovo.",
-      });
+      showError(
+        fieldError(error, "img") ||
+          "Slika preduzeća nije promenjena, pokušajte ponovo.",
+      );
       return;
     }
 
@@ -429,16 +413,15 @@ const Companies = () => {
           </button>
           {companiesLoading ? (
             <div className="companies__items-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           ) : companies.length === 0 ? (
             <div className="companies__items-no-results">
-              <h4>Nije pronađeno nijedno preduzeće.</h4>
+              <h4>
+                {companiesError
+                  ? "Preduzeća nisu učitana, pokušajte ponovo."
+                  : "Nije pronađeno nijedno preduzeće."}
+              </h4>
             </div>
           ) : (
             <div className="companies__items">
@@ -455,9 +438,9 @@ const Companies = () => {
               })}
             </div>
           )}
-          {pageNumbers && !companiesLoading && pageCount > 1 && (
+          {!companiesLoading && pageCount > 1 && (
             <Paginator
-              pageNumbers={pageNumbers}
+              pageCount={pageCount}
               activePage={pageNum}
               path="/preduzeca"
             />
@@ -477,12 +460,7 @@ const Companies = () => {
             </div>
           ) : (
             <div className="modal-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           )}
           <span
@@ -605,7 +583,7 @@ const Companies = () => {
                     <h4 className="modal__deletion-title">
                       Upravljanje tipom preduzeća
                     </h4>
-                    {selectedType.id && (
+                    {selectedType && (
                       <form
                         className="company-type__form"
                         onSubmit={changeType}

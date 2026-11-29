@@ -2,16 +2,19 @@ import { Link } from "react-router";
 import { dateTimeFormatter } from "../utils/utils";
 import useAuthUser from "../hooks/useAuthUser";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
-import type { ReportInfoView } from "../types/viewModels";
+import type { Report as ReportModel } from "../types/api";
 
 type ReportProps = {
-  reportInfo: ReportInfoView;
+  reportInfo: ReportModel;
   hasLink?: boolean;
 };
 
 const Report = ({ reportInfo, hasLink = false }: ReportProps) => {
-  const { userRole } = useAuthUser();
-  const { data: reportUser } = useUserByIdQuery(reportInfo.user);
+  const { userRole, isAdmin } = useAuthUser();
+  // Ko je podneo prijavu vidi samo ADMIN
+  const { data: reportUser } = useUserByIdQuery(
+    isAdmin ? reportInfo.user : null,
+  );
 
   return (
     <div className="report-details">

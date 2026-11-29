@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { TypeAnimation } from "react-type-animation";
 import {
   getTenYearsAgo,
@@ -10,19 +10,18 @@ import DatePicker from "react-datepicker";
 import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
+import Spinner from "../components/Spinner";
 import Toast from "../components/Toast";
-import { useNavigate, useParams } from "react-router";
 import ReportCard from "../components/ReportCard";
 import Report from "../components/Report";
 import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
-import useRoutePageParam from "../hooks/useRoutePageParam";
 import useAuthUser from "../hooks/useAuthUser";
 import useReportsListQuery from "../hooks/queries/useReportsListQuery";
 import useReportByIdQuery from "../hooks/queries/useReportByIdQuery";
 import useSetReportSeenMutation from "../hooks/mutations/useSetReportSeenMutation";
-import useUpdateReportMutation from "../hooks/mutations/useUpdateReportMutation";
+import useRespondToReportMutation from "../hooks/mutations/useRespondToReportMutation";
 import useDeleteReportMutation from "../hooks/mutations/useDeleteReportMutation";
 
 type ReportFilterForm = HTMLFormElement & {
@@ -37,24 +36,18 @@ type ResponseForm = HTMLFormElement & {
 };
 
 const Reports = () => {
-  const { page } = useParams();
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState<number | null>(null);
   const [responseOpen, setResponseOpen] = useState(false);
   const [responseValidation, setResponseValidation] = useState("");
   const [deletionOpen, setDeletionOpen] = useState(false);
-  const [seenMarkedReportId, setSeenMarkedReportId] = useState<number | null>(
-    null,
-  );
+  // Prijava koja je u otvorenom modalu već označena kao viđena (jedan zahtev po otvaranju)
+  const seenMarkedReportId = useRef<number | null>(null);
   const [fromDate, setFromDate] = useState(getTenYearsAgo());
   const [toDate, setToDate] = useState(getTomorrow());
 
   const {
     pageNum,
-    setPageNum,
-    pageNumbers,
-    pageCount,
-    setPageCount,
     searchOpen,
     setSearchOpen,
     sortBy,
@@ -81,11 +74,10 @@ const Reports = () => {
   const sortByOptions = ["Datum", "Status"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
   const { userRole } = useAuthUser();
-  const navigate = useNavigate();
   const orderBy = getReportOrderCode(sortBy);
   const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
 
-  const { data, isFetching } = useReportsListQuery({
+  const { data, isFetching, isError } = useReportsListQuery({
     dateFrom: searchObj.dateFrom,
     dateTo: searchObj.dateTo,
     id: searchObj.id,
@@ -94,31 +86,16 @@ const Reports = () => {
     request: searchObj.request,
     orderBy,
     ascendingOrder,
-    pageNum,
+    page: pageNum,
   });
-  const { mutateAsync: setReportSeenMutation } = useSetReportSeenMutation();
-  const { mutateAsync: updateReportMutation } = useUpdateReportMutation();
+  const { mutate: setReportSeen } = useSetReportSeenMutation();
+  const { mutateAsync: respondToReportMutation } = useRespondToReportMutation();
   const { mutateAsync: deleteReportMutation } = useDeleteReportMutation();
   const { data: modalReport } = useReportByIdQuery(selectedReportId);
 
-  const reports = data?.reports || [];
+  const reports = data?.reports ?? [];
+  const pageCount = data?.pageCount ?? 0;
   const reportsLoading = isFetching;
-
-  useEffect(() => {
-    if (data?.pageCount) {
-      setPageCount(data.pageCount);
-    }
-  }, [data?.pageCount, setPageCount]);
-
-  useRoutePageParam({
-    page,
-    setPageNum,
-    navigate,
-  });
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageNum]);
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -155,6 +132,7 @@ const Reports = () => {
     });
   };
 
+  // Korisnik je video odgovor na zatvorenu prijavu čim se ona učita u modalu
   useEffect(() => {
     if (
       !modalOpen ||
@@ -162,33 +140,29 @@ const Reports = () => {
       userRole !== "REGULAR" ||
       !modalReport.closed ||
       modalReport.seen ||
-      seenMarkedReportId === modalReport.id
+      seenMarkedReportId.current === modalReport.id
     ) {
       return;
     }
 
-    setSeenMarkedReportId(modalReport.id);
-    void setReportSeenMutation(modalReport.id);
-  }, [
-    modalOpen,
-    modalReport,
-    seenMarkedReportId,
-    setReportSeenMutation,
-    userRole,
-  ]);
+    seenMarkedReportId.current = modalReport.id;
+    setReportSeen(modalReport.id);
+  }, [modalOpen, modalReport, setReportSeen, userRole]);
 
   const openModal = (reportId: number) => {
     setModalOpen(true);
     setSelectedReportId(reportId);
-    setSeenMarkedReportId(null);
+    seenMarkedReportId.current = null;
     document.body.style.overflowY = "hidden";
   };
 
   const resetModal = () => {
     setModalOpen(false);
     setSelectedReportId(null);
+    setResponseOpen(false);
+    setResponseValidation("");
     setDeletionOpen(false);
-    setSeenMarkedReportId(null);
+    seenMarkedReportId.current = null;
     document.body.style.overflow = "auto";
   };
 
@@ -216,10 +190,17 @@ const Reports = () => {
       closed: true,
     };
 
-    await updateReportMutation({ id: currentReport.id, reportInfo: report });
-    setResponseOpen(false);
-    setModalOpen(false);
-    setResponseValidation("");
+    try {
+      await respondToReportMutation({ id: currentReport.id, input: report });
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "Odgovor nije poslat, pokušajte ponovo.",
+        error: true,
+      });
+      return;
+    }
+    resetModal();
     showToast({
       title: "Uspešno",
       text: "Odgovor na prijavu je uspešno poslat.",
@@ -227,9 +208,17 @@ const Reports = () => {
   };
 
   const deleteReport = async (id: number) => {
-    await deleteReportMutation(id);
-    setDeletionOpen(false);
-    setModalOpen(false);
+    try {
+      await deleteReportMutation(id);
+    } catch {
+      showToast({
+        title: "Greška",
+        text: "Prijava nije obrisana, pokušajte ponovo.",
+        error: true,
+      });
+      return;
+    }
+    resetModal();
     showToast({
       title: "Uspešno",
       text: "Prijava je uspešno obrisana.",
@@ -352,16 +341,15 @@ const Reports = () => {
           </div>
           {reportsLoading ? (
             <div className="reports__items-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           ) : reports.length === 0 ? (
             <div className="reports__items-no-results">
-              <h4>Nije pronađena nijedna prijava.</h4>
+              <h4>
+                {isError
+                  ? "Prijave nisu učitane, pokušajte ponovo."
+                  : "Nije pronađena nijedna prijava."}
+              </h4>
             </div>
           ) : (
             <div className="reports__items">
@@ -382,9 +370,9 @@ const Reports = () => {
               })}
             </div>
           )}
-          {pageNumbers && !reportsLoading && pageCount > 1 && (
+          {!reportsLoading && pageCount > 1 && (
             <Paginator
-              pageNumbers={pageNumbers}
+              pageCount={pageCount}
               activePage={pageNum}
               path="/prijave"
             />
@@ -471,6 +459,7 @@ const Reports = () => {
                             </span>
                             <button
                               className="btn btn-primary btn-primary--gray btn-round report__form-btn"
+                              type="button"
                               onClick={() => {
                                 setResponseOpen(false);
                                 setResponseValidation("");
@@ -494,12 +483,7 @@ const Reports = () => {
             </div>
           ) : (
             <div className="modal-empty">
-              <div className="spinner">
-                <div></div>
-                <div></div>
-                <div></div>
-                <div></div>
-              </div>
+              <Spinner />
             </div>
           )}
           <span
@@ -511,7 +495,12 @@ const Reports = () => {
         </div>
       )}
       {toastOpen && (
-        <Toast title={toast.title} text={toast.text} close={closeToast} />
+        <Toast
+          title={toast.title}
+          text={toast.text}
+          error={toast.error}
+          close={closeToast}
+        />
       )}
     </div>
   );

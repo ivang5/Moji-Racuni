@@ -3,17 +3,25 @@ import {
   capitalize,
   dateBEFormatter,
   dateFormatter,
-  dateTimeBEFormatter,
   dateTimeFormatter,
   formatChartVal,
   formatPrice,
+  getAllTime,
+  getCompanyOrderCode,
   getLastMonth,
   getLastYear,
   getPageNumberList,
   getPercentageChange,
+  getReceiptOrderCode,
+  getReportOrderCode,
+  getTenYearsAgo,
   getThisMonth,
   getThisYear,
+  getTimeSpanRange,
   getTomorrow,
+  getUserOrderCode,
+  toPieChartData,
+  toTimeSeriesChartData,
 } from "@/utils/utils";
 
 describe("formatPrice", () => {
@@ -26,6 +34,11 @@ describe("formatPrice", () => {
     ["99.999", "100,00"],
     [230572.81, "230.572,81"],
     [1234567.891, "1.234.567,89"],
+    [-123, "-123,00"],
+    [-1234.5, "-1.234,50"],
+    [1234567890, "1.234.567.890,00"],
+    ["0.00", "0,00"],
+    [-0.001, "0,00"],
   ])("formatira %s kao %s", (input, expected) => {
     expect(formatPrice(input)).toBe(expected);
   });
@@ -98,12 +111,6 @@ describe("formateri datuma", () => {
       "07/03/2026 - 14:05:09",
     );
   });
-
-  it("dateTimeBEFormatter vraća YYYY-MM-DD HH:mm:ss", () => {
-    expect(dateTimeBEFormatter(new Date(2026, 2, 7, 14, 5, 9))).toBe(
-      "2026-03-07 14:05:09",
-    );
-  });
 });
 
 describe("periodi za statistiku", () => {
@@ -146,18 +153,42 @@ describe("periodi za statistiku", () => {
     });
   });
 
-  it.fails(
-    "Greška: u januaru je prošli mesec decembar prethodne godine",
-    () => {
-      vi.setSystemTime(new Date(2026, 0, 15, 12));
+  it("u januaru je prošli mesec decembar prethodne godine", () => {
+    vi.setSystemTime(new Date(2026, 0, 15, 12));
 
-      // Currently returns 2024-12-01 as the start (two years back).
-      expect(getLastMonth()).toEqual({
-        dateFrom: "2025-12-01",
-        dateTo: "2026-01-01",
-      });
-    },
-  );
+    expect(getLastMonth()).toEqual({
+      dateFrom: "2025-12-01",
+      dateTo: "2026-01-01",
+    });
+  });
+
+  it("poslednjih deset godina i godinu za koju se računa promena", () => {
+    vi.setSystemTime(new Date(2026, 10, 27, 12));
+
+    expect(getAllTime()).toEqual({
+      dateFrom: "2016-11-01",
+      dateTo: "2027-01-01",
+    });
+    expect(dateBEFormatter(getTenYearsAgo())).toBe("2016-11-27");
+  });
+
+  it("getTimeSpanRange vraća tekući ili prethodni period", () => {
+    vi.setSystemTime(new Date(2026, 0, 15, 12));
+
+    expect(getTimeSpanRange("month")).toEqual({
+      dateFrom: "2026-01-01",
+      dateTo: "2026-02-01",
+    });
+    expect(getTimeSpanRange("month", true)).toEqual({
+      dateFrom: "2025-12-01",
+      dateTo: "2026-01-01",
+    });
+    expect(getTimeSpanRange("year", true)).toEqual({
+      dateFrom: "2025-01-01",
+      dateTo: "2026-01-01",
+    });
+    expect(getTimeSpanRange("all")).toEqual(getAllTime());
+  });
 });
 
 describe("ostali formateri", () => {
@@ -172,5 +203,100 @@ describe("ostali formateri", () => {
     expect(formatChartVal(25400)).toBe("25k");
     expect(formatChartVal(999999)).toBe("999k");
     expect(formatChartVal(2500000)).toBe("2M");
+    expect(formatChartVal(99_999_999)).toBe("99M");
+    expect(formatChartVal(999.6)).toBe("1k");
+    expect(formatChartVal(1_500_000_000)).toBe(1_500_000_000);
+  });
+});
+
+describe("sortiranje lista", () => {
+  it("pretvara naziv opcije u kolonu za BE", () => {
+    expect(getReceiptOrderCode("Prodavnica")).toBe("unitName");
+    expect(getReceiptOrderCode("PDV")).toBe("totalVat");
+    expect(getReportOrderCode("Status")).toBe("closed");
+    expect(getCompanyOrderCode("Tip")).toBe("type");
+    expect(getUserOrderCode("Kor. ime")).toBe("username");
+  });
+
+  it("za nepoznatu opciju vraća podrazumevanu kolonu", () => {
+    expect(getReceiptOrderCode("?")).toBe("date");
+    expect(getReportOrderCode("?")).toBe("date");
+    expect(getCompanyOrderCode("?")).toBe("name");
+    expect(getUserOrderCode("?")).toBe("id");
+  });
+});
+
+describe("podaci za grafikone", () => {
+  it("vremenska serija dobija oznake sati, dana i meseci", () => {
+    expect(
+      toTimeSeriesChartData(
+        [
+          { hourNum: 9, count: 2 },
+          { hourNum: 0, count: 0 },
+        ],
+        "hours",
+        "count",
+      ),
+    ).toEqual([
+      { hour: "09:00", count: 2 },
+      { hour: "00:00", count: 0 },
+    ]);
+    expect(
+      toTimeSeriesChartData(
+        [
+          { dayofweek: 1, spent: 100 },
+          { dayofweek: 7, spent: 0 },
+        ],
+        "weekdays",
+        "spent",
+      ),
+    ).toEqual([
+      { dayofweek: "Pon", spent: 100 },
+      { dayofweek: "Ned", spent: 0 },
+    ]);
+    expect(
+      toTimeSeriesChartData([{ monthNum: 5, count: 1 }], "months", "count"),
+    ).toEqual([{ month: "Maj", count: 1 }]);
+  });
+
+  it("vremenska serija bez ijedne vrednosti je prazna", () => {
+    expect(
+      toTimeSeriesChartData(
+        [
+          { hourNum: 1, spent: 0 },
+          { hourNum: 2, spent: 0 },
+        ],
+        "hours",
+        "spent",
+      ),
+    ).toEqual([]);
+  });
+
+  it("pie grafikon dodaje Ostalo do ukupne vrednosti", () => {
+    const rows = [
+      { name: "A", sum: 60 },
+      { name: "B", sum: 25 },
+    ];
+
+    expect(
+      toPieChartData(
+        rows,
+        (row) => row.name,
+        (row) => row.sum,
+        100,
+      ),
+    ).toEqual([
+      { id: "A", value: 60 },
+      { id: "B", value: 25 },
+      { id: "Ostalo", value: 15 },
+    ]);
+    expect(
+      toPieChartData(
+        [],
+        () => "",
+        () => 0,
+        100,
+      ),
+    ).toEqual([]);
   });
 });

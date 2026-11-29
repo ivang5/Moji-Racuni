@@ -1,10 +1,16 @@
-import { dateTimeFormatter, formatPrice, noDecimalNum } from "../utils/utils";
-import type { ReceiptInfoView } from "../types/viewModels";
+import { dateTimeFormatter, formatPrice } from "../utils/utils";
+import type { Item, ReceiptFull } from "../types/api";
 
 type ReceiptProps = {
-  receiptInfo: ReceiptInfoView;
+  receiptInfo: ReceiptFull;
   fullWidth?: boolean;
 };
+
+// Komadi se prikazuju kao ceo broj, mere (kg, l...) sa decimalama koje je BE vratio
+const formatQuantity = (item: Item) =>
+  item.measurementUnit === "KOM"
+    ? Math.round(Number(item.quantity))
+    : item.quantity;
 
 const Receipt = ({ receiptInfo, fullWidth = false }: ReceiptProps) => {
   return (
@@ -26,16 +32,11 @@ const Receipt = ({ receiptInfo, fullWidth = false }: ReceiptProps) => {
               <div className="receipt__item-row">
                 <div className="receipt__item-row-pq">
                   <span>{formatPrice(item.price)}</span>
-                  <span>
-                    {" "}
-                    (
-                    {item.measurementUnit === "KOM"
-                      ? noDecimalNum(item.quantity)
-                      : item.quantity}
-                    )
-                  </span>
+                  <span> ({formatQuantity(item)})</span>
                 </div>
-                <span>{formatPrice(item.price * item.quantity)}</span>
+                <span>
+                  {formatPrice(Number(item.price) * Number(item.quantity))}
+                </span>
               </div>
             </li>
           ))}

@@ -1,23 +1,22 @@
 import { useEffect } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate } from "react-router";
+import { getPageNumberList } from "../utils/utils";
 
 type PaginatorProps = {
-  pageNumbers: number[];
+  pageCount: number;
   activePage: number;
   path: string;
 };
 
-const Paginator = ({ pageNumbers, activePage, path }: PaginatorProps) => {
+const Paginator = ({ pageCount, activePage, path }: PaginatorProps) => {
   const navigate = useNavigate();
-  const { page } = useParams();
-  const lastPage = pageNumbers[pageNumbers.length - 1] ?? 1;
+  const pageNumbers = getPageNumberList(pageCount, activePage);
 
   useEffect(() => {
-    const parsedPage = Number.parseInt(page ?? "", 10);
-    if (parsedPage > lastPage) {
+    if (activePage > pageCount) {
       navigate("/not-found");
     }
-  }, [lastPage, navigate, page]);
+  }, [activePage, navigate, pageCount]);
 
   return (
     <div className="paginator">
@@ -33,32 +32,31 @@ const Paginator = ({ pageNumbers, activePage, path }: PaginatorProps) => {
       >
         <i className="arrow arrow--left"></i> Prethodna
       </div>
-      {pageNumbers &&
-        pageNumbers.map((pageNumber) => {
-          return pageNumber > 0 ? (
-            <div
-              key={pageNumber}
-              className={
-                pageNumber === activePage
-                  ? "paginator__page paginator__page--active"
-                  : "paginator__page"
-              }
-              onClick={() => navigate(`${path}/strana/${pageNumber}`)}
-            >
-              {pageNumber}
-            </div>
-          ) : (
-            <div key={pageNumber}>...</div>
-          );
-        })}
+      {pageNumbers.map((pageNumber) => {
+        return pageNumber > 0 ? (
+          <div
+            key={pageNumber}
+            className={
+              pageNumber === activePage
+                ? "paginator__page paginator__page--active"
+                : "paginator__page"
+            }
+            onClick={() => navigate(`${path}/strana/${pageNumber}`)}
+          >
+            {pageNumber}
+          </div>
+        ) : (
+          <div key={pageNumber}>...</div>
+        );
+      })}
       <div
         className={
-          activePage === lastPage
+          activePage === pageCount
             ? "paginator__step paginator__step--inactive"
             : "paginator__step"
         }
         onClick={() =>
-          activePage !== lastPage &&
+          activePage !== pageCount &&
           navigate(`${path}/strana/${activePage + 1}`)
         }
       >

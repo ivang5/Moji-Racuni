@@ -5,12 +5,12 @@ import EditIcon from "../icons/edit-icon.svg";
 import { formatPrice } from "../utils/utils";
 import { API_BASE_URL } from "../config";
 import useAuthUser from "../hooks/useAuthUser";
-import type { CompanyInfoView, CompanyTypeView } from "../types/viewModels";
+import type { CompanyFull, CompanyType } from "../types/api";
 
 type CompanyProps = {
-  companyInfo: CompanyInfoView;
+  companyInfo: CompanyFull;
   changeCompanyImg: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  companyTypes: CompanyTypeView[];
+  companyTypes: CompanyType[];
   changeCompanyType: (typeId: number | "none") => void;
 };
 
@@ -95,7 +95,7 @@ const Company = ({
               Broj poseta: {companyInfo.visits.visits}
             </div>
             <div className="fw-bold t-center mb-2">
-              Ukupna potrošnja: {formatPrice(companyInfo.visits.spent)} RSD
+              Ukupna potrošnja: {formatPrice(companyInfo.visits.spent ?? 0)} RSD
             </div>
             <div className="company__type-wrapper">
               <span className="company__type-text">Tip: </span>

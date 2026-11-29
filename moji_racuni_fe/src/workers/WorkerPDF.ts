@@ -1,41 +1,24 @@
-import type {
-  BaseStatsView,
-  ChartPiePoint,
-  StatPlotsView,
-} from "../types/viewModels";
+import type { BaseStats, StatPlots } from "../types/api";
 
-type PdfWorkerPayload = {
-  statPlots: StatPlotsView;
-  baseStats: BaseStatsView;
+export type PdfWorkerRequest = {
+  statPlots: StatPlots;
+  baseStats: BaseStats;
   fromDate: Date;
   toDate: Date;
-  mostSpentTypes: ChartPiePoint[];
+  showCompanyTypes: boolean;
 };
 
-onmessage = async function (e: MessageEvent<PdfWorkerPayload>) {
-  const data = e.data;
-  const PDFData = await renderPDFInWorker(data);
+export type PdfWorkerResponse =
+  { ok: true; blob: Blob } | { ok: false; error: string };
 
-  postMessage(PDFData);
+onmessage = async (e: MessageEvent<PdfWorkerRequest>) => {
+  let response: PdfWorkerResponse;
+  try {
+    // Renderer se učitava tek u worker-u, pa ne ulazi u bundle stranice
+    const { RenderPDF } = await import("../components/RenderPDF");
+    response = { ok: true, blob: await RenderPDF(e.data) };
+  } catch (error) {
+    response = { ok: false, error: String(error) };
+  }
+  postMessage(response);
 };
-
-const renderPDFInWorker = async ({
-  statPlots,
-  baseStats,
-  fromDate,
-  toDate,
-  mostSpentTypes,
-}: PdfWorkerPayload) => {
-  const { RenderPDF } = await import("../components/RenderPDF");
-  const PDFBlob = await RenderPDF({
-    statPlots,
-    baseStats,
-    fromDate,
-    toDate,
-    mostSpentTypes,
-  });
-
-  return PDFBlob;
-};
-
-export {};
