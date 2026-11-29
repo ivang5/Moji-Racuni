@@ -64,7 +64,8 @@ def test_token_obtain_with_bad_credentials_returns_401(api_client, regular_user,
     response = api_client.post("/api/token/", {"username": username, "password": password}, format="json")
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "No active account found with the given credentials"}
+    #* Ista poruka za nepostojeće ime i pogrešnu lozinku
+    assert response.json() == {"code": "AUTHENTICATION_FAILED", "detail": "Pogrešno korisničko ime ili lozinka."}
 
 
 def test_token_obtain_for_inactive_user_returns_401(api_client):
@@ -125,14 +126,14 @@ def test_token_refresh_with_rotated_refresh_token_returns_401(api_client, regula
     response = api_client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
 
     assert response.status_code == 401
-    assert response.json()["code"] == "token_not_valid"
+    assert response.json() == {"code": "AUTHENTICATION_FAILED", "detail": "Sesija je istekla, prijavite se ponovo."}
 
 
 def test_token_refresh_with_invalid_token_returns_401(api_client):
     response = api_client.post("/api/token/refresh/", {"refresh": "nije-token"}, format="json")
 
     assert response.status_code == 401
-    assert response.json()["code"] == "token_not_valid"
+    assert response.json()["code"] == "AUTHENTICATION_FAILED"
 
 
 def test_token_refresh_of_deleted_user_returns_401(api_client, regular_user):
@@ -142,7 +143,7 @@ def test_token_refresh_of_deleted_user_returns_401(api_client, regular_user):
     response = api_client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
 
     assert response.status_code == 401
-    assert response.json() == {"detail": "No active account found for the given token."}
+    assert response.json() == {"code": "AUTHENTICATION_FAILED", "detail": "Sesija je istekla, prijavite se ponovo."}
 
 
 def test_token_refresh_of_blocked_user_returns_401(api_client, regular_user):
@@ -239,10 +240,12 @@ def test_registration_cannot_create_admin_via_role_field(api_client):
         pytest.param("regulár", id="akcenat"),
     ],
 )
-def test_registration_with_existing_username_returns_409(api_client, regular_user, username):
+def test_registration_with_existing_username_returns_400(api_client, regular_user, username):
     response = api_client.post("/api/users/", _registration_payload(username=username), format="json")
 
-    assert response.status_code == 409
+    #* Ranije 409 bez tela; sada greška polja kao i ostale greške validacije
+    assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"username": ["Korisničko ime je zauzeto."]}
     assert User.objects.filter(username="regular").count() == 1
     assert User.objects.count() == 1
 
@@ -254,7 +257,7 @@ def test_registration_without_password_returns_400(api_client):
     response = api_client.post("/api/users/", payload, format="json")
 
     assert response.status_code == 400
-    assert "password" in response.json()
+    assert response.json()["fieldErrors"] == {"password": ["Polje je obavezno."]}
     assert not User.objects.filter(username="novi").exists()
 
 
@@ -288,7 +291,7 @@ def test_registration_rejects_weak_password(api_client, password, message):
 
     assert response.status_code == 400
     #* Poruke validatora su na srpskom, FE ih prikazuje ispod polja za lozinku
-    assert message in response.json()["password"]
+    assert message in response.json()["fieldErrors"]["password"]
     assert not User.objects.filter(username="novi_korisnik").exists()
 
 
@@ -301,8 +304,33 @@ def test_registration_requires_valid_email(api_client, email):
     response = api_client.post("/api/users/", payload, format="json")
 
     assert response.status_code == 400
-    assert "email" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["email"]
     assert not User.objects.filter(username="novi").exists()
+
+
+@pytest.mark.parametrize(
+    "overrides, errors",
+    [
+        pytest.param(
+            {"username": "loše ime!", "password": "Xq7-z"},
+            {
+                "username": ["Korisničko ime može da sadrži samo slova, cifre i znakove @ . + - _"],
+                "password": ["Ova lozinka je prekratka. Mora da sadrži najmanje 8 znakova."],
+            },
+            id="ime-i-lozinka",
+        ),
+        pytest.param(
+            {"email": "nije-email", "password": "8462957310"},
+            {"email": ["Unesite ispravnu email adresu."], "password": ["Ova lozinka sadrži samo cifre."]},
+            id="email-i-lozinka",
+        ),
+    ],
+)
+def test_registration_returns_all_field_errors_at_once(api_client, overrides, errors):
+    response = api_client.post("/api/users/", _registration_payload(**overrides), format="json")
+
+    assert response.status_code == 400
+    assert response.json()["fieldErrors"] == errors
 
 
 def test_registration_with_existing_email_returns_400(api_client, regular_user):
@@ -310,7 +338,7 @@ def test_registration_with_existing_email_returns_400(api_client, regular_user):
     response = api_client.post("/api/users/", _registration_payload(email="Regular@Example.com"), format="json")
 
     assert response.status_code == 400
-    assert response.json() == {"email": ["Korisnik sa ovom email adresom već postoji."]}
+    assert response.json()["fieldErrors"] == {"email": ["Korisnik sa ovom email adresom već postoji."]}
     assert not User.objects.filter(username="novi").exists()
 
 
@@ -319,11 +347,13 @@ def test_registration_with_existing_email_returns_400(api_client, regular_user):
 # ----------------------------------------------------------
 
 def test_anonymous_cannot_enumerate_usernames(api_client, regular_user):
-    #* Endpoint za proveru postojanja korisničkog imena (GET /api/users/<username>/) je uklonjen
+    #* Endpoint za proveru postojanja korisničkog imena (GET /api/users/<username>/) ne postoji;
+    #* detalj korisnika traži prijavu, pa je odgovor isti za postojeće i nepostojeće ime
     existing = api_client.get("/api/users/regular/")
     missing = api_client.get("/api/users/ne_postoji/")
 
-    assert existing.status_code == missing.status_code == 404
+    assert existing.status_code == missing.status_code == 401
+    assert existing.json() == missing.json()
 
 
 def test_login_error_does_not_reveal_whether_username_exists(api_client, regular_user):
@@ -375,6 +405,6 @@ def test_registration_is_throttled(api_client, low_throttle_rates):
 
 
 def test_other_endpoints_are_not_throttled(regular_client, low_throttle_rates):
-    statuses = {regular_client.get("/api/company/types/").status_code for _ in range(5)}
+    statuses = {regular_client.get("/api/company-types/").status_code for _ in range(5)}
 
     assert statuses == {200}

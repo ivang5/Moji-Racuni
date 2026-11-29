@@ -1,12 +1,12 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { getReceiptFull } from "../../services/receiptService";
+import { getReceipt } from "../../services/receiptService";
 import { receiptKeys } from "../../services/queryKeys";
 
 /** Račun sa stavkama, prodajnim mestom i preduzećem; bez upita dok id nije izabran. */
-const useReceiptFullQuery = (id: number | null) =>
+const useReceiptDetailQuery = (id: number | null) =>
   useQuery({
     queryKey: receiptKeys.detail(id),
-    queryFn: id !== null ? () => getReceiptFull(id) : skipToken,
+    queryFn: id !== null ? () => getReceipt(id) : skipToken,
   });
 
-export default useReceiptFullQuery;
+export default useReceiptDetailQuery;

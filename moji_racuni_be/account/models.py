@@ -1,5 +1,3 @@
-from random import choices
-from weakref import proxy
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 

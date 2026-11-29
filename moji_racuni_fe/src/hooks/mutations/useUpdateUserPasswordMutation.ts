@@ -3,7 +3,7 @@ import { tokenStore } from "../../api/tokenStore";
 import { updateUserPassword } from "../../services/userService";
 import type { PasswordChangeInput } from "../../types/api";
 
-// Greške (400 sa porukama po poljima, 429) su ApiError
+// Greške validacije su u ApiError.fieldErrors; THROTTLED kod previše pokušaja
 const useUpdateUserPasswordMutation = () =>
   useMutation({
     mutationFn: ({ id, input }: { id: number; input: PasswordChangeInput }) =>

@@ -1,37 +1,121 @@
 from django.conf import settings
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from rest_framework.validators import UniqueTogetherValidator
 
 from company.models import Company, CompanyType, CompanyUnit
 from moji_racuni_be.query_params import TextParamField
+from moji_racuni_be.serializers import SerbianMessagesMixin
 
 #* Pillow format -> ekstenzija fajla; drugi formati (gif, bmp, svg...) se ne prihvataju
 COMPANY_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 COMPANY_IMAGE_MAX_DIMENSION = 4096
 
+#* Iznosi iz agregata (SUM) se vraćaju bez zaokruživanja
+MONEY = {"max_digits": None, "decimal_places": None, "read_only": True}
+
 
 class CompanySerializer(serializers.ModelSerializer):
+    """Preduzeće; `image` je apsolutni URL slike ili null."""
+
     #* Bez polja type: veza preduzeća sa tipovima sadrži tipove svih korisnika
     class Meta:
         model = Company
         fields = ['tin', 'name', 'image']
-        read_only_fields = ['image']
+        read_only_fields = fields
 
 
 class CompanyUnitSerializer(serializers.ModelSerializer):
+    """Prodajno mesto (u detalju računa i preduzeća)."""
+
     class Meta:
         model = CompanyUnit
-        fields = ['id', 'name', 'address', 'place', 'municipality', 'category', 'company']
+        fields = ['id', 'name', 'address', 'place', 'municipality', 'category']
+        read_only_fields = fields
 
 
-class CompanyTypeSerializer(serializers.ModelSerializer):
+class FieldUniqueTogetherValidator(UniqueTogetherValidator):
+    """UniqueTogetherValidator čija se greška vezuje za jedno polje (FE je prikazuje uz to polje)."""
+
+    def __init__(self, *args, field, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.field = field
+
+    def __call__(self, attrs, serializer):
+        try:
+            super().__call__(attrs, serializer)
+        except serializers.ValidationError as e:
+            raise serializers.ValidationError({self.field: [self.message]}, code="unique") from e
+
+
+class CompanyTypeSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
+    """Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik."""
+
+    user = serializers.HiddenField(default=serializers.CurrentUserDefault())
+
     class Meta:
         model = CompanyType
         fields = ['id', 'name', 'description', 'user']
-        #* Vlasnik je uvek prijavljeni korisnik (postavlja ga view)
-        read_only_fields = ['user']
+        validators = [
+            FieldUniqueTogetherValidator(
+                queryset=CompanyType.objects.all(),
+                fields=['user', 'name'],
+                field='name',
+                message="Već imate tip sa ovim nazivom.",
+            )
+        ]
 
 
-class CompanyImageSerializer(serializers.Serializer):
+class OwnTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CompanyType
+        fields = ['id', 'name', 'description']
+        read_only_fields = fields
+
+
+class CompanyListSerializer(CompanySerializer):
+    """Red liste preduzeća: tip koji mu je dodelio korisnik i broj poseta (svi računi)."""
+
+    type = serializers.SerializerMethodField()
+    visits = serializers.IntegerField(read_only=True)
+
+    class Meta(CompanySerializer.Meta):
+        fields = [*CompanySerializer.Meta.fields, 'type', 'visits']
+        read_only_fields = fields
+
+    @extend_schema_field(OwnTypeSerializer(allow_null=True))
+    def get_type(self, company):
+        #* company.own_types: tipovi trenutnog korisnika (company.selectors.with_own_type)
+        own_type = company.own_types[0] if company.own_types else None
+        return OwnTypeSerializer(own_type).data if own_type else None
+
+
+class CompanyDetailSerializer(CompanyListSerializer):
+    """Detalj preduzeća: i potrošnja (svi računi) i sva prodajna mesta."""
+
+    spent = serializers.DecimalField(**MONEY)
+    units = CompanyUnitSerializer(source='companyunit_set', many=True, read_only=True)
+
+    class Meta(CompanyListSerializer.Meta):
+        fields = [*CompanyListSerializer.Meta.fields, 'spent', 'units']
+        read_only_fields = fields
+
+
+class CompanyTypeAssignSerializer(SerbianMessagesMixin, serializers.Serializer):
+    """Dodela tipa preduzeću: id sopstvenog tipa ili null (uklanja tip)."""
+
+    type = serializers.PrimaryKeyRelatedField(queryset=CompanyType.objects.none(), allow_null=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        #* Tuđi tip se ponaša kao nepostojeći
+        user = self.context['request'].user
+        self.fields['type'].queryset = (
+            CompanyType.objects.filter(user=user) if user.is_authenticated else CompanyType.objects.none()
+        )
+
+
+class CompanyImageSerializer(SerbianMessagesMixin, serializers.Serializer):
     """Logo preduzeća: jpg/png/webp, najviše COMPANY_IMAGE_MAX_SIZE bajtova i 4096 px po strani."""
 
     img = serializers.ImageField()
@@ -55,8 +139,8 @@ class CompanyImageSerializer(serializers.Serializer):
         return COMPANY_IMAGE_FORMATS[self.validated_data['img'].image.format]
 
 
-class CompanyFilterQuerySerializer(serializers.Serializer):
-    """Query parametri liste preduzeća (GET /api/companies/filter/)."""
+class CompanyListQuerySerializer(serializers.Serializer):
+    """Query parametri liste preduzeća (GET /api/companies/)."""
 
     name = TextParamField()
     tin = TextParamField()

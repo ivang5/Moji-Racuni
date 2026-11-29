@@ -9,11 +9,11 @@ import {
 } from "@react-pdf/renderer";
 import { formatPrice, dateFormatter } from "../utils/utils";
 import Logo from "../icons/logo/Logo_bg_color.png";
-import type { BaseStats, StatPlots } from "../types/api";
+import type { StatPlots, StatsSummary } from "../types/api";
 
 type ReviewProps = {
   statPlots: StatPlots;
-  baseStats: BaseStats;
+  baseStats: StatsSummary;
   fromDate: Date | string;
   toDate: Date | string;
   showCompanyTypes: boolean;
@@ -157,8 +157,8 @@ const Review = ({
   toDate,
   showCompanyTypes,
 }: ReviewProps) => {
-  const topVisitedCompany = baseStats.mostVisitedCompaniesInfo[0];
-  const topValuableItem = baseStats.mostValuableItems[0];
+  const topVisitedCompany = baseStats.topCompany;
+  const topValuableItem = baseStats.topItem;
 
   return (
     <Document>
@@ -171,15 +171,13 @@ const Review = ({
         <View style={styles.infoGroup}>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Ukupan broj računa</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.totalSpent.receiptsCount}
-            </Text>
+            <Text style={styles.infoVal}>{baseStats.receiptsCount}</Text>
           </View>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Najveći račun</Text>
             <Text style={styles.infoVal}>
-              {baseStats.totalSpent.mostSpentReceipt
-                ? formatPrice(baseStats.totalSpent.mostSpentReceipt)
+              {baseStats.mostSpentReceipt
+                ? formatPrice(baseStats.mostSpentReceipt)
                 : 0}{" "}
               RSD
             </Text>
@@ -187,8 +185,8 @@ const Review = ({
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Prosečna vrednost računa</Text>
             <Text style={styles.infoVal}>
-              {baseStats.totalSpent.avgSpentReceipt
-                ? formatPrice(baseStats.totalSpent.avgSpentReceipt)
+              {baseStats.avgSpentReceipt
+                ? formatPrice(baseStats.avgSpentReceipt)
                 : 0}{" "}
               RSD
             </Text>
@@ -214,17 +212,14 @@ const Review = ({
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Ukupno potrošeno</Text>
             <Text style={styles.infoVal}>
-              {baseStats.totalSpent.totalSpent
-                ? formatPrice(baseStats.totalSpent.totalSpent)
-                : 0}{" "}
-              RSD
+              {baseStats.totalSpent ? formatPrice(baseStats.totalSpent) : 0} RSD
             </Text>
           </View>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Potrošeno na PDV</Text>
             <Text style={styles.infoVal}>
-              {baseStats.totalSpent.totalSpentVat
-                ? formatPrice(baseStats.totalSpent.totalSpentVat)
+              {baseStats.totalSpentVat
+                ? formatPrice(baseStats.totalSpentVat)
                 : 0}{" "}
               RSD
             </Text>
@@ -234,8 +229,8 @@ const Review = ({
               Najviše potrošeno u jednom danu
             </Text>
             <Text style={styles.infoVal}>
-              {baseStats.mostSpentInADay.mostSpent
-                ? formatPrice(baseStats.mostSpentInADay.mostSpent)
+              {baseStats.mostSpentInADay
+                ? formatPrice(baseStats.mostSpentInADay)
                 : 0}{" "}
               RSD
             </Text>
@@ -266,15 +261,11 @@ const Review = ({
           </View>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Broj posećenih preduzeća</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.visitedCompaniesInfo.companyCount}
-            </Text>
+            <Text style={styles.infoVal}>{baseStats.companyCount}</Text>
           </View>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Broj posećenih prodajnih mesta</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.visitedCompaniesInfo.unitCount}
-            </Text>
+            <Text style={styles.infoVal}>{baseStats.unitCount}</Text>
           </View>
         </View>
         <Text style={[styles.subTitle, styles.subTitleCompanies]}>
@@ -305,17 +296,13 @@ const Review = ({
             </View>
             <View style={styles.thirdWidth}>
               <Text style={styles.infoTitle}>Broj posećenih preduzeća</Text>
-              <Text style={styles.infoVal}>
-                {baseStats.visitedCompaniesInfo.companyCount}
-              </Text>
+              <Text style={styles.infoVal}>{baseStats.companyCount}</Text>
             </View>
             <View style={styles.thirdWidth}>
               <Text style={styles.infoTitle}>
                 Broj posećenih prodajnih mesta
               </Text>
-              <Text style={styles.infoVal}>
-                {baseStats.visitedCompaniesInfo.unitCount}
-              </Text>
+              <Text style={styles.infoVal}>{baseStats.unitCount}</Text>
             </View>
           </View>
           <Text style={[styles.subTitle, styles.subTitleTypes]}>
@@ -346,12 +333,12 @@ const Review = ({
             <Text style={styles.infoTitle}>
               Najviše stavki na jednom računu
             </Text>
-            <Text style={styles.infoVal}>{baseStats.mostItems.mostItems}</Text>
+            <Text style={styles.infoVal}>{baseStats.mostItems}</Text>
           </View>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Prosečan broj stavki na računu</Text>
             <Text style={styles.infoVal}>
-              {Math.round(baseStats.mostItems.avgItems ?? 0)}
+              {Math.round(baseStats.avgItems ?? 0)}
             </Text>
           </View>
         </View>

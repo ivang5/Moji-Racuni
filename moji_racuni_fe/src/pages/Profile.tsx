@@ -84,10 +84,8 @@ const Profile = () => {
     try {
       await updateUserMutation({ id: userId, input });
     } catch (error) {
-      if (error instanceof ApiError && error.code === "CONFLICT") {
-        validationObj.username = "Korisničko ime već postoji!";
-        setFormValid(validationObj);
-      } else if (error instanceof ApiError && error.code === "BAD_REQUEST") {
+      // Npr. "Korisničko ime je zauzeto." ili zauzet email
+      if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         validationObj.username = fieldError(error, "username");
         validationObj.email = fieldError(error, "email");
         setFormValid(validationObj);
@@ -140,13 +138,10 @@ const Profile = () => {
       // Mutacija upisuje nove tokene (BE poništava sve dotadašnje refresh tokene)
       await updateUserPasswordMutation({ id: userId, input });
     } catch (error) {
-      if (error instanceof ApiError && error.code === "BAD_REQUEST") {
+      if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
         validationObj.currentPassword = fieldError(error, "currentPassword");
         validationObj.password = fieldError(error, "password");
-      } else if (
-        error instanceof ApiError &&
-        error.code === "TOO_MANY_REQUESTS"
-      ) {
+      } else if (error instanceof ApiError && error.code === "THROTTLED") {
         validationObj.server =
           "Previše pokušaja promene lozinke, pokušajte ponovo kasnije.";
       } else {

@@ -1,10 +1,14 @@
 """
-Validacija query parametara (period, limit) za statistiku i liste.
+Query parametri (period, limit, filteri lista) se validiraju DRF serializer-ima.
 
-Neispravan parametar daje 400 sa porukom po polju ({"limit": ["..."]}) umesto greške baze (500).
+View navodi serializer po akciji (`QueryParamsMixin.query_serializer_classes`), a validirane vrednosti
+čita iz `self.params`. Neispravan parametar daje 400 sa porukom po polju; isti serializer opisuje
+parametre u OpenAPI šemi (moji_racuni_be/schema.py).
 """
 import datetime as dt
+from functools import cached_property
 
+from django.utils import timezone
 from rest_framework import serializers
 
 MAX_LIMIT = 50
@@ -13,18 +17,13 @@ REQUIRED = "Parametar je obavezan."
 
 
 class QueryDateField(serializers.DateField):
-    """Datum GGGG-MM-DD. Završno "/" se ignoriše (FE ga šalje uz dateTo, npr. "2025-12-31/")."""
+    """Datum GGGG-MM-DD."""
 
     default_error_messages = {
         "invalid": "Neispravan datum, očekivan format je GGGG-MM-DD.",
         "required": REQUIRED,
         "null": REQUIRED,
     }
-
-    def to_internal_value(self, value):
-        if isinstance(value, str):
-            value = value.strip().removesuffix("/")
-        return super().to_internal_value(value)
 
 
 class TextParamField(serializers.CharField):
@@ -57,38 +56,57 @@ class PriceField(serializers.DecimalField):
         super().__init__(max_digits=None, decimal_places=None, **kwargs)
 
 
-class PeriodSerializer(serializers.Serializer):
+class QueryChoiceField(serializers.ChoiceField):
+    default_error_messages = {"invalid_choice": "Nepodržana vrednost \"{input}\".", "required": REQUIRED}
+
+
+class PeriodQuerySerializer(serializers.Serializer):
+    """Period sa uključivim granicama (ponoć datuma od do ponoći datuma do, po lokalnom vremenu)."""
+
     dateFrom = QueryDateField()
     dateTo = QueryDateField()
 
+    def validate(self, attrs):
+        if attrs["dateFrom"] > attrs["dateTo"]:
+            raise serializers.ValidationError({"dateTo": "Datum do ne može biti pre datuma od."})
+        return attrs
 
-class PeriodLimitSerializer(PeriodSerializer):
+
+class PeriodLimitQuerySerializer(PeriodQuerySerializer):
     limit = LimitField()
 
 
-def parse_query(serializer_class, request):
-    """Validira query parametre zahteva (ValidationError -> 400) i vraća validated_data."""
-    serializer = serializer_class(data=request.query_params)
-    serializer.is_valid(raise_exception=True)
-    return serializer.validated_data
+def local_midnight(day):
+    """Ponoć datuma po lokalnom vremenu (TIME_ZONE), kao svesni datetime."""
+    return dt.datetime.combine(day, dt.time.min, tzinfo=timezone.get_default_timezone())
 
 
 def period(params):
+    """(od, do) za filter date__range iz validiranih dateFrom/dateTo; FE za dateTo šalje sledeći dan."""
+    return local_midnight(params["dateFrom"]), local_midnight(params["dateTo"])
+
+
+def is_schema_request(view):
+    """drf-spectacular poziva view bez prijavljenog korisnika dok generiše OpenAPI šemu."""
+    return getattr(view, "swagger_fake_view", False)
+
+
+class QueryParamsMixin:
     """
-    (od, do) za filter date__range: ponoć zadatih dana (uključivo), kao raniji SQL
-    `date BETWEEN 'dateFrom' AND 'dateTo'`; FE zato za dateTo šalje sledeći dan.
+    Validacija query parametara po akciji view-a: query_serializer_classes = {"list": Serializer, ...}.
+    `self.params` su validirane vrednosti (ValidationError -> 400).
     """
-    return tuple(
-        dt.datetime.combine(params[key], dt.time.min, tzinfo=dt.UTC) for key in ("dateFrom", "dateTo")
-    )
 
+    query_serializer_classes = {}
 
-def query_period(request):
-    """Period iz dateFrom/dateTo zahteva (neispravni parametri -> 400)."""
-    return period(parse_query(PeriodSerializer, request))
+    def get_query_serializer_class(self):
+        return self.query_serializer_classes.get(self.action)
 
-
-def query_period_and_limit(request):
-    """(period, limit) iz dateFrom/dateTo/limit zahteva (neispravni parametri -> 400)."""
-    params = parse_query(PeriodLimitSerializer, request)
-    return period(params), params["limit"]
+    @cached_property
+    def params(self):
+        serializer_class = self.get_query_serializer_class()
+        if serializer_class is None:
+            return {}
+        serializer = serializer_class(data=self.request.query_params)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data

@@ -3,11 +3,11 @@ import { formatPrice } from "../utils/utils";
 import TrendUp from "../icons/trend-up.png";
 import TrendDown from "../icons/trend-down.png";
 import Spinner from "./Spinner";
-import type { BaseStats } from "../types/api";
+import type { StatsSummary } from "../types/api";
 import type { PercentageChanges, TimeSpan } from "../types/ui";
 
 type StatPanelProps = {
-  stats: BaseStats;
+  stats: StatsSummary;
   timeSpan: TimeSpan;
   setTimeSpan: (span: TimeSpan) => void;
   percentageChanges: PercentageChanges;
@@ -21,8 +21,8 @@ const StatPanel = ({
   percentageChanges,
   statsLoading,
 }: StatPanelProps) => {
-  const topVisitedCompany = stats.mostVisitedCompaniesInfo[0];
-  const topValuableItem = stats.mostValuableItems[0];
+  const topVisitedCompany = stats.topCompany;
+  const topValuableItem = stats.topItem;
 
   return (
     <div className="stat-panel py-4 py-lg-3">
@@ -72,14 +72,14 @@ const StatPanel = ({
         </div>
       ) : (
         <>
-          {stats.totalSpent.totalSpent ? (
+          {stats.totalSpent ? (
             <div className="stat-panel__body">
               <div className="stat-panel__item stat-panel__item--one">
                 <h6 className="stat-panel__item-title c-gray">
                   Ukupno potrošeno
                 </h6>
                 <span className="stat-panel__item-val fs-2 fw-bold">
-                  {formatPrice(stats.totalSpent.totalSpent)} RSD
+                  {formatPrice(stats.totalSpent)} RSD
                 </span>
                 {timeSpan !== "all" &&
                   percentageChanges.totalSpent !== null &&
@@ -112,7 +112,7 @@ const StatPanel = ({
                   Broj posećenih prodavnica
                 </h6>
                 <span className="stat-panel__item-val fs-2 fw-bold">
-                  {stats.visitedCompaniesInfo.unitCount}
+                  {stats.unitCount}
                 </span>
                 {timeSpan !== "all" &&
                   percentageChanges.unitCount !== null &&

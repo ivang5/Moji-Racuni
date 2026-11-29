@@ -1,0 +1,1980 @@
+openapi: 3.0.3
+info:
+  title: Moji Računi API
+  version: 1.0.0
+  description: API aplikacije Moji Računi. Greške imaju oblik {code, detail, fieldErrors}.
+paths:
+  /api/companies/:
+    get:
+      operationId: companies_list
+      description: |-
+        Preduzeća nastaju samo pri uvozu računa (POST /api/receipts/import/). Lista i detalj sadrže tip
+        koji je korisnik dodelio preduzeću i broj poseta; logo menja ADMIN.
+      parameters:
+      - in: query
+        name: ascendingOrder
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: orderBy
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: tin
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: type
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      tags:
+      - companies
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCompanyListList'
+          description: ''
+  /api/companies/{tin}/:
+    get:
+      operationId: companies_retrieve
+      description: |-
+        Preduzeća nastaju samo pri uvozu računa (POST /api/receipts/import/). Lista i detalj sadrže tip
+        koji je korisnik dodelio preduzeću i broj poseta; logo menja ADMIN.
+      parameters:
+      - in: path
+        name: tin
+        schema:
+          type: integer
+          maximum: 999999999
+          minimum: 0
+        description: A unique value identifying this company.
+        required: true
+      tags:
+      - companies
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyDetail'
+          description: ''
+  /api/companies/{tin}/image/:
+    put:
+      operationId: companies_image_update
+      description: Logo preduzeća (multipart, polje img).
+      parameters:
+      - in: path
+        name: tin
+        schema:
+          type: integer
+          maximum: 999999999
+          minimum: 0
+        description: A unique value identifying this company.
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyImageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyImageRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyDetail'
+          description: ''
+  /api/companies/{tin}/type/:
+    put:
+      operationId: companies_type_update
+      description: 'Dodela sopstvenog tipa preduzeću ({"type": id}) ili uklanjanje
+        ({"type": null}).'
+      parameters:
+      - in: path
+        name: tin
+        schema:
+          type: integer
+          maximum: 999999999
+          minimum: 0
+        description: A unique value identifying this company.
+        required: true
+      tags:
+      - companies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeAssignRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyDetail'
+          description: ''
+  /api/company-types/:
+    get:
+      operationId: company_types_list
+      description: Lični tipovi preduzeća prijavljenog korisnika; naziv je jedinstven
+        po korisniku.
+      tags:
+      - company-types
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyType'
+          description: ''
+    post:
+      operationId: company_types_create
+      description: Lični tipovi preduzeća prijavljenog korisnika; naziv je jedinstven
+        po korisniku.
+      tags:
+      - company-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyType'
+          description: ''
+  /api/company-types/{id}/:
+    put:
+      operationId: company_types_update
+      description: Lični tipovi preduzeća prijavljenog korisnika; naziv je jedinstven
+        po korisniku.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this company type.
+        required: true
+      tags:
+      - company-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompanyTypeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyType'
+          description: ''
+    delete:
+      operationId: company_types_destroy
+      description: Lični tipovi preduzeća prijavljenog korisnika; naziv je jedinstven
+        po korisniku.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this company type.
+        required: true
+      tags:
+      - company-types
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/receipts/:
+    get:
+      operationId: receipts_list
+      description: |-
+        Računi: lista (12 po strani), detalj sa stavkama, prodajnim mestom i preduzećem, brisanje,
+        poslednji račun i uvoz sa PURS-a.
+      parameters:
+      - in: query
+        name: ascendingOrder
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: id
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: orderBy
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: priceFrom
+        schema:
+          type: number
+          format: double
+        required: true
+      - in: query
+        name: priceTo
+        schema:
+          type: number
+          format: double
+        required: true
+      - in: query
+        name: tin
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: unitName
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      tags:
+      - receipts
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReceiptListList'
+          description: ''
+  /api/receipts/{id}/:
+    get:
+      operationId: receipts_retrieve
+      description: |-
+        Računi: lista (12 po strani), detalj sa stavkama, prodajnim mestom i preduzećem, brisanje,
+        poslednji račun i uvoz sa PURS-a.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this receipt.
+        required: true
+      tags:
+      - receipts
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptDetail'
+          description: ''
+    delete:
+      operationId: receipts_destroy
+      description: |-
+        Računi: lista (12 po strani), detalj sa stavkama, prodajnim mestom i preduzećem, brisanje,
+        poslednji račun i uvoz sa PURS-a.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this receipt.
+        required: true
+      tags:
+      - receipts
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/receipts/import/:
+    post:
+      operationId: receipts_import_create
+      description: |-
+        Uvoz računa sa linka iz QR koda. Greške: INVALID_URL (400), DUPLICATE (409), NOT_AVAILABLE,
+        UNSUPPORTED_TYPE, PARSE_ERROR (422), PURS_UNAVAILABLE (502).
+      tags:
+      - receipts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptImportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReceiptImportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReceiptImportRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptDetail'
+          description: ''
+  /api/receipts/last/:
+    get:
+      operationId: receipts_last_retrieve
+      description: Poslednji račun korisnika; 404 kada nema nijednog.
+      tags:
+      - receipts
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptDetail'
+          description: ''
+  /api/reports/:
+    get:
+      operationId: reports_list
+      description: 'Prijave nepravilnosti na računu: REGULAR ih podnosi i označava
+        odgovor kao viđen, ADMIN odgovara.'
+      parameters:
+      - in: query
+        name: ascendingOrder
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: id
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: orderBy
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: receipt
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: request
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: user
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReportList'
+          description: ''
+    post:
+      operationId: reports_create
+      description: Nova prijava; korisnika i datum postavlja server.
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+  /api/reports/{id}/:
+    get:
+      operationId: reports_retrieve
+      description: 'Prijave nepravilnosti na računu: REGULAR ih podnosi i označava
+        odgovor kao viđen, ADMIN odgovara.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this report.
+        required: true
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+    put:
+      operationId: reports_update
+      description: Odgovor administratora; nov odgovor korisnik još nije video.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this report.
+        required: true
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportResponseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportResponseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportResponseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+    delete:
+      operationId: reports_destroy
+      description: 'Prijave nepravilnosti na računu: REGULAR ih podnosi i označava
+        odgovor kao viđen, ADMIN odgovara.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this report.
+        required: true
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/reports/{id}/seen/:
+    put:
+      operationId: reports_seen_update
+      description: Korisnik je video odgovor na svoju prijavu.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this report.
+        required: true
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+  /api/reports/last/:
+    get:
+      operationId: reports_last_retrieve
+      description: Najnovija prijava (ADMIN); 404 kada nema nijedne.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+  /api/stats/companies/:
+    get:
+      operationId: stats_companies_list
+      description: Preduzeća sa najviše potrošnje (order=spent) ili računa (order=visits).
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+        required: true
+      - in: query
+        name: order
+        schema:
+          enum:
+          - spent
+          - visits
+          type: string
+          minLength: 1
+        description: |-
+          * `spent` - spent
+          * `visits` - visits
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyStat'
+          description: ''
+  /api/stats/company-types/:
+    get:
+      operationId: stats_company_types_list
+      description: Lični tipovi preduzeća sa najviše potrošnje ili računa; za ADMIN-a
+        prazna lista.
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+        required: true
+      - in: query
+        name: order
+        schema:
+          enum:
+          - spent
+          - visits
+          type: string
+          minLength: 1
+        description: |-
+          * `spent` - spent
+          * `visits` - visits
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompanyTypeStat'
+          description: ''
+  /api/stats/items/:
+    get:
+      operationId: stats_items_list
+      description: Najskuplje stavke (po jedna za svaki naziv).
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ValuableItem'
+          description: ''
+  /api/stats/plots/:
+    get:
+      operationId: stats_plots_retrieve
+      description: Grafikoni za PDF izveštaj (PNG u base64).
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatPlots'
+          description: ''
+  /api/stats/summary/:
+    get:
+      operationId: stats_summary_retrieve
+      description: Osnovna statistika perioda (početna strana, Statistika, PDF).
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+          description: ''
+  /api/stats/time-series/:
+    get:
+      operationId: stats_time_series_list
+      description: Broj računa i potrošnja po satima (01-23, 00), danima u nedelji
+        ili mesecima.
+      parameters:
+      - in: query
+        name: dateFrom
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: dateTo
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: unit
+        schema:
+          enum:
+          - hours
+          - weekdays
+          - months
+          type: string
+          minLength: 1
+        description: |-
+          * `hours` - hours
+          * `weekdays` - weekdays
+          * `months` - months
+        required: true
+      tags:
+      - stats
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimeSeriesPoint'
+          description: ''
+  /api/token/:
+    post:
+      operationId: token_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyTokenObtainPairRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MyTokenObtainPairRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MyTokenObtainPairRequest'
+        required: true
+      responses:
+        '200':
+          description: No response body
+  /api/token/blacklist/:
+    post:
+      operationId: token_blacklist_create
+      description: 'Odjava: refresh token se stavlja na crnu listu.'
+      tags:
+      - token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+        required: true
+      responses:
+        '200':
+          description: No response body
+  /api/token/refresh/:
+    post:
+      operationId: token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyTokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MyTokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MyTokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTokenRefresh'
+          description: ''
+  /api/users/:
+    get:
+      operationId: users_list
+      description: |-
+        Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
+        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+      parameters:
+      - in: query
+        name: ascendingOrder
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: email
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: id
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: orderBy
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: username
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      tags:
+      - users
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUserList'
+          description: ''
+    post:
+      operationId: users_create
+      description: |-
+        Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
+        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}/:
+    get:
+      operationId: users_retrieve
+      description: |-
+        Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
+        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    put:
+      operationId: users_update
+      description: Izmena korisničkog imena i email-a; is_active menja samo ADMIN,
+        i to za tuđi nalog.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/users/{id}/password/:
+    put:
+      operationId: users_password_update
+      description: Promena sopstvene lozinke uz trenutnu; poništava sve refresh tokene
+        i vraća nov par.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+          description: ''
+components:
+  schemas:
+    AdminUserUpdateRequest:
+      type: object
+      description: 'Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija
+        naloga.'
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        is_active:
+          type: boolean
+          title: Active
+          description: Designates whether this user should be treated as active. Unselect
+            this instead of deleting accounts.
+      required:
+      - email
+      - username
+    AuthTokens:
+      type: object
+      description: Nov par JWT tokena.
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    Company:
+      type: object
+      description: Preduzeće; `image` je apsolutni URL slike ili null.
+      properties:
+        tin:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+      required:
+      - image
+      - name
+      - tin
+    CompanyDetail:
+      type: object
+      description: 'Detalj preduzeća: i potrošnja (svi računi) i sva prodajna mesta.'
+      properties:
+        tin:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/OwnType'
+          nullable: true
+          readOnly: true
+        visits:
+          type: integer
+          readOnly: true
+        spent:
+          type: number
+          format: double
+          readOnly: true
+        units:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanyUnit'
+          readOnly: true
+      required:
+      - image
+      - name
+      - spent
+      - tin
+      - type
+      - units
+      - visits
+    CompanyImageRequest:
+      type: object
+      description: 'Logo preduzeća: jpg/png/webp, najviše COMPANY_IMAGE_MAX_SIZE bajtova
+        i 4096 px po strani.'
+      properties:
+        img:
+          type: string
+          format: binary
+      required:
+      - img
+    CompanyList:
+      type: object
+      description: 'Red liste preduzeća: tip koji mu je dodelio korisnik i broj poseta
+        (svi računi).'
+      properties:
+        tin:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        type:
+          allOf:
+          - $ref: '#/components/schemas/OwnType'
+          nullable: true
+          readOnly: true
+        visits:
+          type: integer
+          readOnly: true
+      required:
+      - image
+      - name
+      - tin
+      - type
+      - visits
+    CompanyStat:
+      type: object
+      properties:
+        companyTin:
+          type: integer
+        companyName:
+          type: string
+        receiptCount:
+          type: integer
+        priceSum:
+          type: number
+          format: double
+          readOnly: true
+        unitCount:
+          type: integer
+      required:
+      - companyName
+      - companyTin
+      - priceSum
+      - receiptCount
+      - unitCount
+    CompanyType:
+      type: object
+      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 150
+        description:
+          type: string
+      required:
+      - description
+      - id
+      - name
+    CompanyTypeAssignRequest:
+      type: object
+      description: 'Dodela tipa preduzeću: id sopstvenog tipa ili null (uklanja tip).'
+      properties:
+        type:
+          type: integer
+          nullable: true
+      required:
+      - type
+    CompanyTypeRequest:
+      type: object
+      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        description:
+          type: string
+          minLength: 1
+      required:
+      - description
+      - name
+    CompanyTypeStat:
+      type: object
+      properties:
+        companyType:
+          type: string
+        receiptCount:
+          type: integer
+        priceSum:
+          type: number
+          format: double
+          readOnly: true
+      required:
+      - companyType
+      - priceSum
+      - receiptCount
+    CompanyUnit:
+      type: object
+      description: Prodajno mesto (u detalju računa i preduzeća).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        address:
+          type: string
+          readOnly: true
+        place:
+          type: string
+          readOnly: true
+        municipality:
+          type: string
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+      required:
+      - address
+      - category
+      - id
+      - municipality
+      - name
+      - place
+    Item:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        measurementUnit:
+          allOf:
+          - $ref: '#/components/schemas/MeasurementUnitEnum'
+          readOnly: true
+        vatType:
+          allOf:
+          - $ref: '#/components/schemas/VatTypeEnum'
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        price:
+          type: number
+          format: double
+          maximum: 10000000
+          minimum: -10000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        quantity:
+          type: number
+          format: double
+          maximum: 1000000
+          minimum: -1000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+      required:
+      - id
+      - measurementUnit
+      - name
+      - price
+      - quantity
+      - vatType
+    MeasurementUnitEnum:
+      enum:
+      - KOM
+      - KUT
+      - KG
+      - L
+      - M
+      - G
+      - ML
+      - PAK
+      type: string
+      description: |-
+        * `KOM` - Kom
+        * `KUT` - Kut
+        * `KG` - Kg
+        * `L` - L
+        * `M` - M
+        * `G` - G
+        * `ML` - Ml
+        * `PAK` - Pak
+    MyTokenObtainPairRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    MyTokenRefresh:
+      type: object
+      description: Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog
+        korisnika), a ne 500.
+      properties:
+        refresh:
+          type: string
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    MyTokenRefreshRequest:
+      type: object
+      description: Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog
+        korisnika), a ne 500.
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    OwnType:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+      required:
+      - description
+      - id
+      - name
+    PaginatedCompanyListList:
+      type: object
+      required:
+      - results
+      - page
+      - pageCount
+      - count
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanyList'
+        page:
+          type: integer
+          example: 2
+        pageCount:
+          type: integer
+          example: 5
+        count:
+          type: integer
+          example: 53
+    PaginatedReceiptListList:
+      type: object
+      required:
+      - results
+      - page
+      - pageCount
+      - count
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiptList'
+        page:
+          type: integer
+          example: 2
+        pageCount:
+          type: integer
+          example: 5
+        count:
+          type: integer
+          example: 53
+    PaginatedReportList:
+      type: object
+      required:
+      - results
+      - page
+      - pageCount
+      - count
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+        page:
+          type: integer
+          example: 2
+        pageCount:
+          type: integer
+          example: 5
+        count:
+          type: integer
+          example: 53
+    PaginatedUserList:
+      type: object
+      required:
+      - results
+      - page
+      - pageCount
+      - count
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        page:
+          type: integer
+          example: 2
+        pageCount:
+          type: integer
+          example: 5
+        count:
+          type: integer
+          example: 53
+    PasswordChangeRequest:
+      type: object
+      description: Promena sopstvene lozinke; user (trenutni korisnik) se prosleđuje
+        kroz context.
+      properties:
+        currentPassword:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - currentPassword
+      - password
+    ReceiptDetail:
+      type: object
+      description: Račun sa stavkama, prodajnim mestom i preduzećem (detalj, poslednji
+        račun i odgovor uvoza).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        date:
+          type: string
+          format: date-time
+          readOnly: true
+        link:
+          type: string
+          readOnly: true
+        invoiceNumber:
+          type: string
+          readOnly: true
+          nullable: true
+        totalPrice:
+          type: number
+          format: double
+          maximum: 10000000
+          minimum: -10000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        totalVat:
+          type: number
+          format: double
+          maximum: 10000000
+          minimum: -10000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Item'
+          readOnly: true
+        companyUnit:
+          allOf:
+          - $ref: '#/components/schemas/CompanyUnit'
+          readOnly: true
+          nullable: true
+        company:
+          allOf:
+          - $ref: '#/components/schemas/Company'
+          readOnly: true
+          nullable: true
+      required:
+      - company
+      - companyUnit
+      - date
+      - id
+      - invoiceNumber
+      - items
+      - link
+      - totalPrice
+      - totalVat
+    ReceiptImportRequest:
+      type: object
+      description: Link sa QR koda fiskalnog računa; proverava ga uvoz (neispravan
+        link -> INVALID_URL).
+      properties:
+        url:
+          type: string
+          nullable: true
+    ReceiptList:
+      type: object
+      description: 'Red liste računa: sve što kartica prikazuje (naziv prodajnog mesta
+        i preduzeća, PIB, broj stavki).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        date:
+          type: string
+          format: date-time
+          readOnly: true
+        invoiceNumber:
+          type: string
+          readOnly: true
+          nullable: true
+        totalPrice:
+          type: number
+          format: double
+          maximum: 10000000
+          minimum: -10000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        totalVat:
+          type: number
+          format: double
+          maximum: 10000000
+          minimum: -10000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        unitName:
+          type: string
+          readOnly: true
+        companyName:
+          type: string
+          readOnly: true
+        companyTin:
+          type: integer
+          readOnly: true
+        itemsCount:
+          type: integer
+          readOnly: true
+      required:
+      - companyName
+      - companyTin
+      - date
+      - id
+      - invoiceNumber
+      - itemsCount
+      - totalPrice
+      - totalVat
+      - unitName
+    RegistrationRequest:
+      type: object
+      description: 'Registracija: klijent zadaje samo korisničko ime, email i lozinku.'
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - email
+      - password
+      - username
+    Report:
+      type: object
+      description: Prijava (lista i detalj); `username` je podnosilac prijave.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        date:
+          type: string
+          format: date-time
+          readOnly: true
+        request:
+          type: string
+          readOnly: true
+        response:
+          type: string
+          readOnly: true
+          nullable: true
+        closed:
+          type: boolean
+          readOnly: true
+        seen:
+          type: boolean
+          readOnly: true
+        receipt:
+          type: integer
+          readOnly: true
+        user:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+      required:
+      - closed
+      - date
+      - id
+      - receipt
+      - request
+      - response
+      - seen
+      - user
+      - username
+    ReportCreateRequest:
+      type: object
+      description: |-
+        Nova prijava (REGULAR): klijent zadaje samo račun i tekst prijave; račun mora biti njegov.
+        Korisnika i datum postavlja view.
+      properties:
+        receipt:
+          type: integer
+        request:
+          type: string
+          minLength: 1
+      required:
+      - receipt
+      - request
+    ReportResponseRequest:
+      type: object
+      description: Odgovor administratora na prijavu.
+      properties:
+        response:
+          type: string
+          minLength: 1
+        closed:
+          type: boolean
+      required:
+      - response
+    RoleEnum:
+      enum:
+      - ADMIN
+      - REGULAR
+      type: string
+      description: |-
+        * `ADMIN` - Admin
+        * `REGULAR` - Regular
+    StatPlots:
+      type: object
+      description: PNG grafikoni za PDF, kodirani u base64.
+      properties:
+        receipts:
+          type: string
+        spending:
+          type: string
+        companies:
+          type: string
+        types:
+          type: string
+        items:
+          type: string
+      required:
+      - companies
+      - items
+      - receipts
+      - spending
+      - types
+    Summary:
+      type: object
+      description: Osnovna statistika perioda; agregati su null kada u periodu nema
+        računa.
+      properties:
+        totalSpent:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        totalSpentVat:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        receiptsCount:
+          type: integer
+        mostSpentReceipt:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        avgSpentReceipt:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        mostSpentInADay:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        companyCount:
+          type: integer
+        unitCount:
+          type: integer
+        mostItems:
+          type: integer
+          nullable: true
+        avgItems:
+          type: number
+          format: double
+          nullable: true
+        topCompany:
+          allOf:
+          - $ref: '#/components/schemas/CompanyStat'
+          nullable: true
+          description: Najposećenije preduzeće
+        topItem:
+          allOf:
+          - $ref: '#/components/schemas/ValuableItem'
+          nullable: true
+          description: Najskuplja stavka
+      required:
+      - avgItems
+      - avgSpentReceipt
+      - companyCount
+      - mostItems
+      - mostSpentInADay
+      - mostSpentReceipt
+      - receiptsCount
+      - topCompany
+      - topItem
+      - totalSpent
+      - totalSpentVat
+      - unitCount
+    TimeSeriesPoint:
+      type: object
+      description: 'Kanta vremenske serije: sat (0-23), ISO dan u nedelji (1 = ponedeljak)
+        ili mesec (1-12).'
+      properties:
+        bucket:
+          type: integer
+        count:
+          type: integer
+        spent:
+          type: number
+          format: double
+          readOnly: true
+      required:
+      - bucket
+      - count
+      - spent
+    TokenBlacklistRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    User:
+      type: object
+      description: Prikaz korisnika (lista, detalji, odgovori na registraciju i izmenu).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: Active
+          description: Designates whether this user should be treated as active. Unselect
+            this instead of deleting accounts.
+      required:
+      - date_joined
+      - email
+      - id
+      - is_active
+      - role
+      - username
+    ValuableItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        measurementUnit:
+          $ref: '#/components/schemas/MeasurementUnitEnum'
+        vatType:
+          $ref: '#/components/schemas/VatTypeEnum'
+        name:
+          type: string
+        price:
+          type: number
+          format: double
+          readOnly: true
+        quantity:
+          type: number
+          format: double
+          readOnly: true
+        receipt:
+          type: integer
+      required:
+      - id
+      - measurementUnit
+      - name
+      - price
+      - quantity
+      - receipt
+      - vatType
+    VatTypeEnum:
+      enum:
+      - 20
+      - 10
+      - 0
+      type: integer
+      description: |-
+        * `20` - Opsti
+        * `10` - Posebni
+        * `0` - Bez
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

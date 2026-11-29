@@ -17,7 +17,7 @@ Generisanje koristi fiksni RNG seed, pa je skup isti pri svakom pokretanju; od -
 """
 import os
 import random
-from datetime import date, datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -240,6 +240,8 @@ def _totals(items):
 def build_plan(anchor):
     """Čista funkcija: ceo seed skup kao liste dict-ova (isti rezultat za isti anchor)."""
     rng = random.Random(RNG_SEED)
+    #* Sati u planu su lokalno vreme (kao na računu); u bazi se čuvaju u UTC-u
+    local_zone = timezone.get_default_timezone()
     hours, hour_weights = zip(*HOUR_WEIGHTS.items())
     company_weights = [c[3] for c in COMPANIES]
     receipts = {username: [] for username in REGULAR_USERS}
@@ -253,7 +255,7 @@ def build_plan(anchor):
                 days_back = rng.randint(0, HISTORY_DAYS)
             day = anchor - timedelta(days=days_back)
             hour = rng.randint(7, 9) if days_back == 0 else rng.choices(hours, weights=hour_weights)[0]
-            moment = datetime(day.year, day.month, day.day, hour, rng.randint(0, 59), rng.randint(0, 59), tzinfo=dt_timezone.utc)
+            moment = datetime(day.year, day.month, day.day, hour, rng.randint(0, 59), rng.randint(0, 59), tzinfo=local_zone)
             items = _random_items(rng, catalog_key)
             total, total_vat = _totals(items)
             receipts[username].append({
@@ -308,7 +310,7 @@ class Command(BaseCommand):
             if options["delete_only"]:
                 return
 
-        anchor = options["anchor_date"] or timezone.now().date()
+        anchor = options["anchor_date"] or timezone.localdate()
         password = os.environ.get(PASSWORD_ENV) or DEFAULT_PASSWORD
         receipts, reports = build_plan(anchor)
         with transaction.atomic():

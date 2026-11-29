@@ -66,7 +66,7 @@ const Users = () => {
   });
   const { mutateAsync: updateUserMutation } = useUpdateUserMutation();
 
-  const users = data?.users ?? [];
+  const users = data?.results ?? [];
   const pageCount = data?.pageCount ?? 0;
   const usersLoading = isFetching;
   const { data: modalUser } = useUserByIdQuery(selectedUserId);
@@ -230,7 +230,7 @@ const Users = () => {
                     id={user.id}
                     username={user.username}
                     email={user.email}
-                    active={Boolean(user.is_active)}
+                    active={user.is_active}
                     openModal={openModal}
                   />
                 );

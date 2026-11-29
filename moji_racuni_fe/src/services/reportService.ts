@@ -15,7 +15,7 @@ export const getLastReport = () =>
   nullIfNotFound(request<Report>("/api/reports/last/"));
 
 export const filterReports = (params: ReportFilterParams) =>
-  request<ReportPage>("/api/reports/filter/", { query: { ...params } });
+  request<ReportPage>("/api/reports/", { query: { ...params } });
 
 /** Datum prijave i korisnika postavlja server. */
 export const createReport = (input: ReportCreateInput) =>
@@ -26,7 +26,7 @@ export const respondToReport = (id: number, input: ReportResponseInput) =>
   request<Report>(`/api/reports/${id}/`, { method: "PUT", json: input });
 
 export const setReportSeen = (id: number) =>
-  request<Report>(`/api/reports/${id}/set-seen/`, { method: "PUT" });
+  request<Report>(`/api/reports/${id}/seen/`, { method: "PUT" });
 
 export const deleteReport = (id: number) =>
   request<null>(`/api/reports/${id}/`, { method: "DELETE" });

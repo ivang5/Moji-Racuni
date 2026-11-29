@@ -1,5 +1,5 @@
 """
-Testovi: upravljanje korisnicima (filter, detalji, izmena, lozinka).
+Testovi: upravljanje korisnicima (lista, detalji, izmena, lozinka).
 
 Prijavljen korisnik bez prava na akciju dobija 403, a 401 samo neprijavljen korisnik. Tuđi nalog
 se REGULAR korisniku ponaša kao nepostojeći (404).
@@ -7,6 +7,7 @@ se REGULAR korisniku ponaša kao nepostojeći (404).
 import jwt
 import pytest
 from django.conf import settings
+from django.utils import timezone
 
 from account.models import User
 from account.tests.factories import DEFAULT_PASSWORD, UserFactory
@@ -21,19 +22,17 @@ USER_FIELDS = {"id", "username", "email", "role", "date_joined", "is_active"}
 #  Uklonjeni endpoint-i (FE ih ne koristi)
 # ----------------------------------------------------------
 
-@pytest.mark.parametrize(
-    "method, path",
-    [
-        ("get", "/api/users/"),
-        ("delete", "/api/users/{id}/"),
-    ],
-    ids=["lista", "brisanje"],
-)
-def test_removed_user_endpoints_return_405(admin_api_client, regular_user, method, path):
-    response = getattr(admin_api_client, method)(path.format(id=regular_user.id))
+@pytest.mark.parametrize("method", ["delete", "patch"])
+def test_user_delete_and_partial_update_return_405(admin_api_client, regular_user, method):
+    response = getattr(admin_api_client, method)(f"/api/users/{regular_user.id}/")
 
     assert response.status_code == 405
     assert User.objects.filter(id=regular_user.id).exists()
+
+
+@pytest.mark.parametrize("path", ["/api/users/filter/", "/api/users/update-password/{id}/"])
+def test_old_user_paths_are_removed(admin_api_client, admin_user, path):
+    assert admin_api_client.get(path.format(id=admin_user.id)).status_code == 404
 
 
 @pytest.mark.parametrize("client_fixture", ["admin_api_client", "regular_client", "api_client"])
@@ -47,32 +46,32 @@ def test_create_admin_endpoint_is_removed(request, client_fixture):
 
 
 # ----------------------------------------------------------
-#  GET /api/users/filter/ (ADMIN, stranica "Korisnici")
+#  GET /api/users/ (ADMIN, stranica "Korisnici")
 # ----------------------------------------------------------
 
+LIST_URL = "/api/users/"
 FILTER_ALL = {"id": "%", "username": "%", "email": "%", "orderBy": "id", "ascendingOrder": "asc"}
 
 
 def test_users_filter_returns_only_regular_users_paginated(admin_api_client, admin_user):
     users = [UserFactory(username=f"korisnik_{i:02d}") for i in range(13)]
 
-    response = admin_api_client.get("/api/users/filter/", FILTER_ALL)
+    response = admin_api_client.get(LIST_URL, FILTER_ALL)
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"pageCount", "pageNum", "users"}
-    assert body["pageCount"] == 2
-    assert body["pageNum"] == 1
+    assert set(body) == {"results", "page", "pageCount", "count"}
+    assert (body["page"], body["pageCount"], body["count"]) == (1, 2, 13)
     #* 12 po stranici, samo REGULAR (admin se ne prikazuje), sortirano po id rastuće
-    assert [u["id"] for u in body["users"]] == [u.id for u in users[:12]]
+    assert [u["id"] for u in body["results"]] == [u.id for u in users[:12]]
 
-    page2 = admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "page": 2}).json()
-    assert page2["pageNum"] == 2
-    assert [u["username"] for u in page2["users"]] == ["korisnik_12"]
+    page2 = admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": 2}).json()
+    assert page2["page"] == 2
+    assert [u["username"] for u in page2["results"]] == ["korisnik_12"]
 
     #* Nepostojeća ili neispravna stranica -> prva stranica
-    assert admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "page": 99}).json()["pageNum"] == 1
-    assert admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "page": "x"}).json()["pageNum"] == 1
+    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": 99}).json()["page"] == 1
+    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": "x"}).json()["page"] == 1
 
 
 def test_users_filter_by_username_and_ordering(admin_api_client):
@@ -81,10 +80,10 @@ def test_users_filter_by_username_and_ordering(admin_api_client):
     UserFactory(username="jovan", email="jovan@example.com")
 
     response = admin_api_client.get(
-        "/api/users/filter/", {**FILTER_ALL, "username": "mar", "orderBy": "username", "ascendingOrder": "desc"}
+        LIST_URL, {**FILTER_ALL, "username": "mar", "orderBy": "username", "ascendingOrder": "desc"}
     )
 
-    assert [u["username"] for u in response.json()["users"]] == ["marko", "marija"]
+    assert [u["username"] for u in response.json()["results"]] == ["marko", "marija"]
 
 
 @pytest.mark.parametrize(
@@ -100,55 +99,57 @@ def test_users_filter_is_case_and_accent_insensitive(admin_api_client, params):
     UserFactory(username="Marko", email="marko@example.com")
     UserFactory(username="jovan", email="jovan@example.com")
 
-    response = admin_api_client.get("/api/users/filter/", {**FILTER_ALL, **params})
+    response = admin_api_client.get(LIST_URL, {**FILTER_ALL, **params})
 
-    assert [u["username"] for u in response.json()["users"]] == ["Marko"]
+    assert [u["username"] for u in response.json()["results"]] == ["Marko"]
 
 
 def test_users_filter_by_id_is_exact(admin_api_client):
     users = [UserFactory(username=f"korisnik_{i:02d}") for i in range(12)]
     target = users[1]
 
-    rows = admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "id": target.id}).json()["users"]
+    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": target.id}).json()["results"]
 
     #* Kao ID u pretrazi računa i prijava. Ranije deo broja: "1" je nalazio i 10, 11, 21...
     assert [u["id"] for u in rows] == [target.id]
-    assert admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "id": "1x"}).json()["users"] == []
+    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": "1x"}).json()["results"] == []
 
 
 def test_users_filter_row_shape(admin_api_client, regular_user):
-    row = admin_api_client.get("/api/users/filter/", FILTER_ALL).json()["users"][0]
+    row = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"][0]
 
-    #* Oblik reda kao kod raw SQL upita: is_active je 0/1, datum bez vremenske zone (sa mikrosekundama)
+    #* Isti oblik kao detalj korisnika: is_active true/false, datum sa pomakom lokalne zone
     assert_json(row, {
         "id": regular_user.id,
         "username": "regular",
         "email": "regular@example.com",
         "role": "REGULAR",
-        "date_joined": regular_user.date_joined.replace(tzinfo=None).isoformat(),
-        "is_active": 1,
+        "date_joined": timezone.localtime(regular_user.date_joined).isoformat(),
+        "is_active": True,
     })
+    assert row == admin_api_client.get(f"/api/users/{regular_user.id}/").json()
     assert set(row) == USER_FIELDS
 
 
 def test_users_filter_does_not_expose_password_hash(admin_api_client, regular_user):
-    row = admin_api_client.get("/api/users/filter/", FILTER_ALL).json()["users"][0]
+    row = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"][0]
 
     assert "password" not in row
 
 
 def test_users_filter_without_required_params_returns_400(admin_api_client):
-    response = admin_api_client.get("/api/users/filter/", {"id": "%"})
+    response = admin_api_client.get(LIST_URL, {"id": "%"})
 
     assert response.status_code == 400
+    assert set(response.json()["fieldErrors"]) == {"username", "email", "orderBy", "ascendingOrder"}
 
 
 def test_users_filter_for_regular_returns_403(regular_client):
-    assert regular_client.get("/api/users/filter/", FILTER_ALL).status_code == 403
+    assert regular_client.get(LIST_URL, FILTER_ALL).status_code == 403
 
 
 def test_users_filter_for_anonymous_returns_401(api_client):
-    assert api_client.get("/api/users/filter/", FILTER_ALL).status_code == 401
+    assert api_client.get(LIST_URL, FILTER_ALL).status_code == 401
 
 
 # ----------------------------------------------------------
@@ -204,20 +205,32 @@ def test_user_update_own_username_and_email(regular_client, regular_user):
     assert regular_user.is_active is True
 
 
-def test_user_update_to_taken_username_returns_409(regular_client, regular_user, other_regular_user):
+@pytest.mark.parametrize("username", ["other_regular", "OTHER_REGULAR"])
+def test_user_update_to_taken_username_returns_400(regular_client, regular_user, other_regular_user, username):
+    #* Ranije 409 bez tela
     response = regular_client.put(
-        f"/api/users/{regular_user.id}/", {"username": "other_regular", "email": "x@example.com"}, format="json"
+        f"/api/users/{regular_user.id}/", {"username": username, "email": "x@example.com"}, format="json"
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"username": ["Korisničko ime je zauzeto."]}
     regular_user.refresh_from_db()
     assert regular_user.username == "regular"
+
+
+def test_user_update_keeps_own_username_in_other_case(regular_client, regular_user):
+    response = regular_client.put(
+        f"/api/users/{regular_user.id}/", {"username": "Regular", "email": "regular@example.com"}, format="json"
+    )
+
+    assert response.status_code == 200
 
 
 def test_user_update_without_email_returns_400(regular_client, regular_user):
     response = regular_client.put(f"/api/users/{regular_user.id}/", {"username": "regular"}, format="json")
 
     assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"email": ["Polje je obavezno."]}
 
 
 @pytest.mark.parametrize("email", ["nije-email", "OTHER_REGULAR@example.com"], ids=["nevalidan", "zauzet"])
@@ -225,7 +238,7 @@ def test_user_update_with_invalid_or_taken_email_returns_400(regular_client, reg
     response = regular_client.put(f"/api/users/{regular_user.id}/", {"username": "regular", "email": email}, format="json")
 
     assert response.status_code == 400
-    assert "email" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["email"]
     regular_user.refresh_from_db()
     assert regular_user.email == "regular@example.com"
 
@@ -293,7 +306,7 @@ def test_admin_cannot_deactivate_own_account(admin_api_client, admin_user):
 
 
 # ----------------------------------------------------------
-#  PUT /api/users/update-password/<id>/
+#  PUT /api/users/<id>/password/
 # ----------------------------------------------------------
 
 NEW_PASSWORD = "Nova-lozinka-456"
@@ -307,7 +320,7 @@ def _password_payload(**overrides):
 
 
 def test_update_own_password(regular_client, regular_user, api_client):
-    response = regular_client.put(f"/api/users/update-password/{regular_user.id}/", _password_payload(), format="json")
+    response = regular_client.put(f"/api/users/{regular_user.id}/password/", _password_payload(), format="json")
 
     assert response.status_code == 200
     #* Tekuća sesija dobija nov par tokena (stari refresh tokeni su poništeni)
@@ -325,7 +338,7 @@ def test_update_password_blacklists_existing_refresh_tokens(regular_client, regu
     old = api_client.post("/api/token/", {"username": "regular", "password": DEFAULT_PASSWORD}, format="json").json()
 
     new = regular_client.put(
-        f"/api/users/update-password/{regular_user.id}/", _password_payload(), format="json"
+        f"/api/users/{regular_user.id}/password/", _password_payload(), format="json"
     ).json()
 
     assert api_client.post("/api/token/refresh/", {"refresh": old["refresh"]}, format="json").status_code == 401
@@ -333,14 +346,15 @@ def test_update_password_blacklists_existing_refresh_tokens(regular_client, regu
 
 
 def test_update_password_without_password_returns_400(regular_client, regular_user):
-    response = regular_client.put(f"/api/users/update-password/{regular_user.id}/", {}, format="json")
+    response = regular_client.put(f"/api/users/{regular_user.id}/password/", {}, format="json")
 
     assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"currentPassword": ["Polje je obavezno."], "password": ["Polje je obavezno."]}
 
 
 def test_update_password_of_other_user_as_regular_returns_404(regular_client, other_regular_user):
     response = regular_client.put(
-        f"/api/users/update-password/{other_regular_user.id}/", _password_payload(), format="json"
+        f"/api/users/{other_regular_user.id}/password/", _password_payload(), format="json"
     )
 
     assert response.status_code == 404
@@ -350,7 +364,7 @@ def test_update_password_of_other_user_as_regular_returns_404(regular_client, ot
 
 def test_admin_cannot_change_password_of_other_user(admin_api_client, regular_user):
     #* Lozinku menja samo vlasnik naloga (uz trenutnu lozinku)
-    response = admin_api_client.put(f"/api/users/update-password/{regular_user.id}/", _password_payload(), format="json")
+    response = admin_api_client.put(f"/api/users/{regular_user.id}/password/", _password_payload(), format="json")
 
     assert response.status_code == 404
     regular_user.refresh_from_db()
@@ -363,21 +377,21 @@ def test_update_own_password_requires_current_password(regular_client, regular_u
     if current is None:
         del payload["currentPassword"]
 
-    response = regular_client.put(f"/api/users/update-password/{regular_user.id}/", payload, format="json")
+    response = regular_client.put(f"/api/users/{regular_user.id}/password/", payload, format="json")
 
     assert response.status_code == 400
-    assert "currentPassword" in response.json()
+    assert list(response.json()["fieldErrors"]) == ["currentPassword"]
     regular_user.refresh_from_db()
     assert regular_user.check_password(DEFAULT_PASSWORD)
 
 
 def test_update_own_password_rejects_weak_password(regular_client, regular_user):
     response = regular_client.put(
-        f"/api/users/update-password/{regular_user.id}/", _password_payload(password="12345678"), format="json"
+        f"/api/users/{regular_user.id}/password/", _password_payload(password="12345678"), format="json"
     )
 
     assert response.status_code == 400
-    assert response.json()["password"] == [
+    assert response.json()["fieldErrors"]["password"] == [
         "Ova lozinka je među najčešće korišćenim lozinkama.",
         "Ova lozinka sadrži samo cifre.",
     ]
@@ -389,7 +403,7 @@ def test_update_password_is_throttled(regular_client, regular_user, monkeypatch)
     from rest_framework.throttling import ScopedRateThrottle
 
     monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "password", "2/min")
-    url = f"/api/users/update-password/{regular_user.id}/"
+    url = f"/api/users/{regular_user.id}/password/"
     payload = _password_payload(currentPassword="pogresna-lozinka")
 
     statuses = [regular_client.put(url, payload, format="json").status_code for _ in range(3)]

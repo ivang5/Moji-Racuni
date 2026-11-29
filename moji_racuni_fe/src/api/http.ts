@@ -102,7 +102,7 @@ const send = async <T>(
 };
 
 const sessionExpired = () =>
-  new ApiError("Session expired.", { code: "UNAUTHORIZED", status: 401 });
+  new ApiError("Session expired.", { code: "NOT_AUTHENTICATED", status: 401 });
 
 const isExpiringSoon = (accessToken: string): boolean => {
   try {

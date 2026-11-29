@@ -11,7 +11,7 @@ Preduzeća / prodajna mesta / tipovi:
     C2 100000002 "Beta Apoteka"  U3 "Beta Apoteka Centar"                 tipovi: alice "Apoteka"
     C3 100000003 "Gama Pekara"   U4 "Gama Pekara Liman"                   tipovi: bob "Prodavnica"
 
-Računi (redosled kreiranja = redosled id-jeva; vreme je "lokalno označeno kao UTC"):
+Računi (redosled kreiranja = redosled id-jeva; vreme je lokalno, Europe/Belgrade):
     A1    alice 2025-01-06 09:15 (pon) U1 1000.00 / 90.91   link SHARED  mleko 120.00x2 L, hleb 60.00x1 KOM, sir 1400.00x0.5 KG
     A2    alice 2025-01-06 18:40 (pon) U3  250.50 / 41.75   link A2      aspirin 250.50x1 KUT
     A3    alice 2025-02-14 09:05 (pet) U2 3000.00 / 500.00  link A3      televizor 3000.00x1 KOM
@@ -28,7 +28,7 @@ from types import SimpleNamespace
 from account.tests.factories import UserFactory
 from company.tests.factories import CompanyFactory, CompanyTypeFactory, CompanyUnitFactory
 from receipt.models import Item
-from receipt.tests.factories import ItemFactory, ReceiptFactory, utc
+from receipt.tests.factories import ItemFactory, ReceiptFactory, local
 
 PERIOD = {"dateFrom": "2025-01-01", "dateTo": "2025-12-31"}
 LINK_PREFIX = "https://suf.purs.gov.rs/v/?vl=GOLDEN-"
@@ -75,13 +75,13 @@ def build_stats_dataset(admin):
     u3 = CompanyUnitFactory(company=c2, name="Beta Apoteka Centar", address="Zmaj Jovina 3")
     u4 = CompanyUnitFactory(company=c3, name="Gama Pekara Liman", address="Narodnog fronta 4")
 
-    a1 = _receipt(alice, utc(2025, 1, 6, 9, 15), u1, "1000.00", "90.91", "SHARED", A1_ITEMS)
-    a2 = _receipt(alice, utc(2025, 1, 6, 18, 40), u3, "250.50", "41.75", "A2", [("aspirin", KUT, 20, "250.50", "1.000")])
-    a3 = _receipt(alice, utc(2025, 2, 14, 9, 5), u2, "3000.00", "500.00", "A3", [("televizor", KOM, 20, "3000.00", "1.000")])
-    a4 = _receipt(alice, utc(2025, 3, 2, 0, 30), u1, "120.00", "10.91", "A4", [("mleko", L, 10, "110.00", "1.000"), ("hleb", KOM, 10, "10.00", "1.000")])
-    a_out = _receipt(alice, utc(2024, 12, 31, 23, 59), u1, "999.99", "90.91", "A_OUT", [("mleko", L, 10, "999.99", "1.000")])
-    b1 = _receipt(bob, utc(2025, 1, 6, 9, 15), u1, "1000.00", "90.91", "SHARED", A1_ITEMS)
-    b2 = _receipt(bob, utc(2025, 2, 20, 13, 0), u4, "500.00", "45.45", "B2", [("kifla", KOM, 10, "50.00", "10.000")])
+    a1 = _receipt(alice, local(2025, 1, 6, 9, 15), u1, "1000.00", "90.91", "SHARED", A1_ITEMS)
+    a2 = _receipt(alice, local(2025, 1, 6, 18, 40), u3, "250.50", "41.75", "A2", [("aspirin", KUT, 20, "250.50", "1.000")])
+    a3 = _receipt(alice, local(2025, 2, 14, 9, 5), u2, "3000.00", "500.00", "A3", [("televizor", KOM, 20, "3000.00", "1.000")])
+    a4 = _receipt(alice, local(2025, 3, 2, 0, 30), u1, "120.00", "10.91", "A4", [("mleko", L, 10, "110.00", "1.000"), ("hleb", KOM, 10, "10.00", "1.000")])
+    a_out = _receipt(alice, local(2024, 12, 31, 23, 59), u1, "999.99", "90.91", "A_OUT", [("mleko", L, 10, "999.99", "1.000")])
+    b1 = _receipt(bob, local(2025, 1, 6, 9, 15), u1, "1000.00", "90.91", "SHARED", A1_ITEMS)
+    b2 = _receipt(bob, local(2025, 2, 20, 13, 0), u4, "500.00", "45.45", "B2", [("kifla", KOM, 10, "50.00", "10.000")])
 
     return SimpleNamespace(
         alice=alice, bob=bob, admin=admin,
@@ -116,18 +116,13 @@ def assert_json(actual, expected):
 #  Pomoćne funkcije za očekivane liste "po satima/danima/mesecima"
 # ----------------------------------------------------------
 
-#* fill_empty_hours premešta sat 0 na kraj (redosled 1..23, 0)
+#* Sat 0 je na kraju (redosled 1..23, 0)
 HOURS_ORDER = list(range(1, 24)) + [0]
+#* 1 = ponedeljak ... 7 = nedelja
+WEEKDAYS_ORDER = list(range(1, 8))
+MONTHS_ORDER = list(range(1, 13))
 
 
-def by_hour(values, key):
-    return [{"hourNum": h, key: values.get(h, 0)} for h in HOURS_ORDER]
-
-
-def by_weekday(values, key):
-    #* 1 = ponedeljak ... 7 = nedelja
-    return [{"dayofweek": d, key: values.get(d, 0)} for d in range(1, 8)]
-
-
-def by_month(values, key):
-    return [{"monthNum": m, key: values.get(m, 0)} for m in range(1, 13)]
+def by_bucket(buckets, counts, spent):
+    """Očekivana vremenska serija: kante bez računa imaju count 0 i spent 0.0."""
+    return [{"bucket": b, "count": counts.get(b, 0), "spent": float(spent.get(b, 0))} for b in buckets]

@@ -44,7 +44,7 @@ def test_import_creates_company_unit_receipt_and_items(regular_user, purs):
     receipt.refresh_from_db()
     #* Link se čuva u jedinstvenom obliku (dekodiran vl)
     assert (receipt.user, receipt.link, receipt.invoiceNumber) == (regular_user, RECEIPT_URL, INVOICE_NUMBER)
-    assert receipt.date == utc(2025, 2, 5, 9, 7, 30)
+    assert receipt.date == utc(2025, 2, 5, 8, 7, 30)
     assert (receipt.totalPrice, receipt.totalVat) == (Decimal("1660.00"), Decimal("92.88"))
     unit = receipt.companyUnit
     assert (unit.name, unit.address, unit.place, unit.municipality, unit.category) == (

@@ -45,34 +45,32 @@ def test_import_returns_full_receipt(regular_client, regular_user, purs):
     body = response.json()
     receipt = Receipt.objects.get()
     unit_id = receipt.companyUnit_id
-    #* Isti oblik kao "pun" račun na FE (receipt, items, unit, company)
-    assert body["receipt"] == {
+    #* Isti oblik kao detalj računa (GET /api/receipts/<id>/); vreme je u lokalnoj zoni (sdcTime 08:07:30Z)
+    assert {key: value for key, value in body.items() if key != "items"} == {
         "id": receipt.id,
-        "date": "2025-02-05T09:07:30Z",
+        "date": "2025-02-05T09:07:30+01:00",
         "link": RECEIPT_URL,
         "invoiceNumber": INVOICE_NUMBER,
-        "user": regular_user.id,
-        "totalPrice": "1660.00",
-        "totalVat": "92.88",
-        "companyUnit": unit_id,
+        "totalPrice": 1660.0,
+        "totalVat": 92.88,
+        "companyUnit": {
+            "id": unit_id,
+            "name": "9999999-Test Prodavnica 1",
+            "address": "Testna Ulica 1",
+            "place": "Novi Sad",
+            "municipality": "Novi Sad",
+            "category": "Promet\nProdaja",
+        },
+        "company": {"tin": TIN, "name": "Test Prodavnica Doo", "image": None},
     }
-    assert body["unit"] == {
-        "id": unit_id,
-        "name": "9999999-Test Prodavnica 1",
-        "address": "Testna Ulica 1",
-        "place": "Novi Sad",
-        "municipality": "Novi Sad",
-        "category": "Promet\nProdaja",
-        "company": TIN,
-    }
-    assert body["company"] == {"tin": TIN, "name": "Test Prodavnica Doo", "image": None}
+    assert body == regular_client.get(f"/api/receipts/{receipt.id}/").json()
     assert [{k: v for k, v in item.items() if k != "id"} for item in body["items"]] == [
-        {"measurementUnit": "KG", "vatType": 10, "name": "test jabuke", "price": "100.00", "quantity": "1.500", "receipt": receipt.id},
-        {"measurementUnit": "KOM", "vatType": 20, "name": "test sok od jabuke i kruske 1l", "price": "120.00", "quantity": "2.000", "receipt": receipt.id},
-        {"measurementUnit": "KOM", "vatType": 0, "name": "test kesa", "price": "5.00", "quantity": "1.000", "receipt": receipt.id},
-        {"measurementUnit": "KOM", "vatType": 0, "name": "test televizor", "price": "1000.00", "quantity": "1.000", "receipt": receipt.id},
-        {"measurementUnit": "KG", "vatType": 20, "name": "test orasi rinfuza", "price": "800.00", "quantity": "0.250", "receipt": receipt.id},
-        {"measurementUnit": "KOM", "vatType": 10, "name": "test hleb 500g", "price": "65.00", "quantity": "1.000", "receipt": receipt.id},
+        {"measurementUnit": "KG", "vatType": 10, "name": "test jabuke", "price": 100.0, "quantity": 1.5},
+        {"measurementUnit": "KOM", "vatType": 20, "name": "test sok od jabuke i kruske 1l", "price": 120.0, "quantity": 2.0},
+        {"measurementUnit": "KOM", "vatType": 0, "name": "test kesa", "price": 5.0, "quantity": 1.0},
+        {"measurementUnit": "KOM", "vatType": 0, "name": "test televizor", "price": 1000.0, "quantity": 1.0},
+        {"measurementUnit": "KG", "vatType": 20, "name": "test orasi rinfuza", "price": 800.0, "quantity": 0.25},
+        {"measurementUnit": "KOM", "vatType": 10, "name": "test hleb 500g", "price": 65.0, "quantity": 1.0},
     ]
     #* Jedan zahtev ka PURS-u
     assert purs.urls == [RECEIPT_URL]
@@ -223,9 +221,10 @@ def test_throttle_does_not_apply_to_other_receipt_endpoints(regular_client, regu
 @pytest.mark.parametrize(
     "path, data, expected_status",
     [
-        ("/api/companies/", {"url": RECEIPT_URL}, 404),
-        ("/api/company/units/", {"url": RECEIPT_URL, "company": TIN}, 405),
-        ("/api/receipts/", {"url": RECEIPT_URL, "companyUnit": 1}, 404),
+        #* /api/companies/ i /api/receipts/ su liste (GET), pa POST daje 405; ostale rute ne postoje
+        ("/api/companies/", {"url": RECEIPT_URL}, 405),
+        ("/api/company/units/", {"url": RECEIPT_URL, "company": TIN}, 404),
+        ("/api/receipts/", {"url": RECEIPT_URL, "companyUnit": 1}, 405),
         ("/api/items/", {"url": RECEIPT_URL, "receipt": 1}, 404),
     ],
 )

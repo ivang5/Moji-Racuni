@@ -18,7 +18,7 @@ const useInvalidateCompanyTypes = () => {
   };
 };
 
-/** 409 (ApiError code CONFLICT) kada korisnik već ima tip sa istim nazivom. */
+/** Duplikat naziva: ApiError VALIDATION_ERROR sa fieldErrors.name. */
 export const useCreateCompanyTypeMutation = () => {
   const invalidate = useInvalidateCompanyTypes();
   return useMutation({ mutationFn: createCompanyType, onSuccess: invalidate });
@@ -38,11 +38,11 @@ export const useDeleteCompanyTypeMutation = () => {
   return useMutation({ mutationFn: deleteCompanyType, onSuccess: invalidate });
 };
 
-/** Dodela tipa preduzeću; "none" uklanja korisnikov tip. */
+/** Dodela tipa preduzeću; null uklanja korisnikov tip. */
 export const useSetCompanyTypeMutation = () => {
   const invalidate = useInvalidateCompanyTypes();
   return useMutation({
-    mutationFn: ({ tin, type }: { tin: number; type: number | "none" }) =>
+    mutationFn: ({ tin, type }: { tin: number; type: number | null }) =>
       setCompanyType(tin, type),
     onSuccess: invalidate,
   });

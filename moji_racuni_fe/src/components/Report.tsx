@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 import { dateTimeFormatter } from "../utils/utils";
 import useAuthUser from "../hooks/useAuthUser";
-import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
 import type { Report as ReportModel } from "../types/api";
 
 type ReportProps = {
@@ -10,11 +9,7 @@ type ReportProps = {
 };
 
 const Report = ({ reportInfo, hasLink = false }: ReportProps) => {
-  const { userRole, isAdmin } = useAuthUser();
-  // Ko je podneo prijavu vidi samo ADMIN
-  const { data: reportUser } = useUserByIdQuery(
-    isAdmin ? reportInfo.user : null,
-  );
+  const { userRole } = useAuthUser();
 
   return (
     <div className="report-details">
@@ -41,7 +36,7 @@ const Report = ({ reportInfo, hasLink = false }: ReportProps) => {
             Prijavio:
             <span className="fw-bold">
               {" "}
-              {reportUser?.username || "..."} (#{reportUser?.id || "-"})
+              {reportInfo.username} (#{reportInfo.user})
             </span>
           </div>
         )}

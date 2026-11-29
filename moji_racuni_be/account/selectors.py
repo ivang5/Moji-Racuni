@@ -1,5 +1,5 @@
 """
-Lista korisnika za administratora (GET /api/users/filter/).
+Lista korisnika za administratora (GET /api/users/).
 """
 from account.models import User
 from moji_racuni_be.listing import contains, exact_or_any, ordering
@@ -9,9 +9,6 @@ USER_ORDER_COLUMNS = {
     "username": "username",
     "email": "email",
 }
-#* Eksplicitna polja: heš lozinke i ostala interna polja ne smeju u odgovor
-USER_LIST_FIELDS = ("id", "username", "email", "role", "date_joined", "is_active")
-
 
 def filter_users(params):
     """params: validirani parametri (id, username, email, orderBy, ascendingOrder); samo REGULAR korisnici."""
@@ -20,4 +17,4 @@ def filter_users(params):
     users = contains(users, "username", params["username"])
     users = contains(users, "email", params["email"])
     order = ordering(params["orderBy"], params["ascendingOrder"], USER_ORDER_COLUMNS, "id")
-    return users.order_by(*order).values(*USER_LIST_FIELDS)
+    return users.order_by(*order)

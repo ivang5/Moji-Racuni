@@ -1,78 +1,50 @@
 import { request } from "../api/http";
 import type {
-  Company,
+  CompanyDetail,
   CompanyFilterParams,
-  CompanyFull,
   CompanyPage,
   CompanyType,
   CompanyTypeInput,
-  CompanyUnit,
-  CompanyVisits,
 } from "../types/api";
 
+/** Preduzeće sa prodajnim mestima, tipom korisnika, brojem poseta i potrošnjom (jedan zahtev). */
 export const getCompany = (tin: number) =>
-  request<Company>(`/api/companies/${tin}/`);
-
-export const getCompanyUnit = (id: number) =>
-  request<CompanyUnit>(`/api/company/units/${id}/`);
-
-export const getCompanyUnits = (tin: number) =>
-  request<CompanyUnit[]>("/api/company/units/", { query: { tin } });
-
-/** Broj poseta i potrošnja korisnika u preduzeću (ADMIN: svih korisnika). */
-export const getCompanyVisits = (tin: number) =>
-  request<CompanyVisits>(`/api/companies/${tin}/visits/`);
+  request<CompanyDetail>(`/api/companies/${tin}/`);
 
 export const filterCompanies = (params: CompanyFilterParams) =>
-  request<CompanyPage>("/api/companies/filter/", { query: { ...params } });
+  request<CompanyPage>("/api/companies/", { query: { ...params } });
 
-/** Logo menja samo ADMIN; greška validacije (format, veličina) je u ApiError.details.img. */
+/** Logo menja samo ADMIN; greška validacije (format, veličina) je u fieldErrors.img. */
 export const changeCompanyImage = (tin: number, image: File) => {
   const formData = new FormData();
   formData.append("img", image);
-  return request<Company>(`/api/companies/${tin}/change-img/`, {
+  return request<CompanyDetail>(`/api/companies/${tin}/image/`, {
     method: "PUT",
     formData,
   });
 };
 
+/** Dodela tipa preduzeću; null uklanja korisnikov tip. */
+export const setCompanyType = (tin: number, type: number | null) =>
+  request<CompanyDetail>(`/api/companies/${tin}/type/`, {
+    method: "PUT",
+    json: { type },
+  });
+
 // --- Tipovi preduzeća (lični, svaki korisnik ima svoje) ---
 
 export const getCompanyTypes = () =>
-  request<CompanyType[]>("/api/company/types/");
+  request<CompanyType[]>("/api/company-types/");
 
-/** Tip koji je korisnik dodelio preduzeću ili null. */
-export const getCompanyTypeForCompany = (tin: number) =>
-  request<CompanyType | null>("/api/company/types/company/", {
-    query: { tin },
-  });
-
-/** 409 ako korisnik već ima tip sa istim nazivom. */
+/** Naziv je jedinstven po korisniku (duplikat: VALIDATION_ERROR sa fieldErrors.name). */
 export const createCompanyType = (input: CompanyTypeInput) =>
-  request<CompanyType>("/api/company/types/", { method: "POST", json: input });
+  request<CompanyType>("/api/company-types/", { method: "POST", json: input });
 
 export const updateCompanyType = (id: number, input: CompanyTypeInput) =>
-  request<CompanyType>(`/api/company/types/${id}/`, {
+  request<CompanyType>(`/api/company-types/${id}/`, {
     method: "PUT",
     json: input,
   });
 
 export const deleteCompanyType = (id: number) =>
-  request<null>(`/api/company/types/${id}/`, { method: "DELETE" });
-
-/** Dodela tipa preduzeću; "none" uklanja korisnikov tip. */
-export const setCompanyType = (tin: number, type: number | "none") =>
-  request<Company>(`/api/companies/${tin}/change-type/`, {
-    method: "PUT",
-    json: { type },
-  });
-
-export const getCompanyFull = async (tin: number): Promise<CompanyFull> => {
-  const [company, units, type, visits] = await Promise.all([
-    getCompany(tin),
-    getCompanyUnits(tin),
-    getCompanyTypeForCompany(tin),
-    getCompanyVisits(tin),
-  ]);
-  return { company, units, type, visits };
-};
+  request<null>(`/api/company-types/${id}/`, { method: "DELETE" });

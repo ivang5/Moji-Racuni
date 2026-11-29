@@ -3,10 +3,9 @@ import {
   getMostValuableItems,
   getTopCompanies,
   getTopCompanyTypes,
-  type TopOrder,
 } from "../../services/statsService";
 import { statsKeys } from "../../services/queryKeys";
-import type { DateRange } from "../../types/api";
+import type { DateRange, TopOrder } from "../../types/api";
 
 // Grafikoni prikazuju prvih 10
 const LIMIT = 10;

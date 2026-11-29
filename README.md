@@ -9,6 +9,11 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
   ```sql
   CREATE DATABASE moji_racuni CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   ```
+- Učitati tabele vremenskih zona na MariaDB serveru (jednom po serveru, ne po bazi). Vremena se čuvaju u UTC-u, a statistika (sat, dan, datum) se računa po vremenu u Srbiji (`Europe/Belgrade`), za šta baza mora da zna vremenske zone. Upozorenje za `SECURITY` fajl je očekivano:
+  ```bash
+  mariadb-tzinfo-to-sql /usr/share/zoneinfo | sudo mariadb -u root mysql
+  ```
+  Bez njih `manage.py migrate` (i `manage.py check --database default`) prijavljuje grešku `receipt.E001`.
 - Unutar `moji_racuni_be` direktorijuma:
   - Izvršiti `uv sync` (instalira Python 3.14 i zavisnosti iz `uv.lock`)
   - Kreirati `.env` fajl po uzoru na `moji_racuni_be/.env.example`.
@@ -31,6 +36,17 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
 - Unutar `moji_racuni_fe` direktorijuma izvršiti `npm start` (ili `npm run dev`); Vite dev server sluša na portu 3000 na svim mrežnim interfejsima.
 - Preko bilo kog uređaja na mreži pristupite aplikaciji na adresi `http://{IPv4 adresa host uređaja}:3000` (npr. `http://192.168.1.1:3000`)
 
+## API:
+
+- OpenAPI šema: `GET /api/schema/` (van `DJANGO_DEBUG` samo za prijavljene korisnike); Swagger UI na `/api/schema/swagger/` samo uz `DJANGO_DEBUG=True`.
+- Greške imaju oblik `{"code": "...", "detail": "poruka", "fieldErrors": {"polje": ["poruka"]}}`, a liste `{"results": [...], "page", "pageCount", "count"}` (12 po strani).
+- Šema je i u repozitorijumu (`moji_racuni_be/openapi.yaml`); FE iz nje generiše TypeScript tipove. Posle izmene API-ja:
+  ```bash
+  cd moji_racuni_be && uv run python manage.py spectacular --file openapi.yaml
+  cd ../moji_racuni_fe && npm run gen:api
+  ```
+  Testovi na obe strane padaju ako šema ili generisani tipovi nisu ažurni.
+
 ## Testovi (backend):
 
 - Unutar `moji_racuni_be` direktorijuma pokrenuti `uv run pytest`. Testovi rade nad MariaDB bazom `test_<DB_NAME>` (DB korisnik mora imati pravo `CREATE DATABASE`), koja se pravi sa istim charset-om i collation-om kao glavna (`utf8mb4_unicode_ci`); posle izmene modela/migracija pokrenuti `uv run pytest --create-db`.
@@ -48,6 +64,7 @@ npm test             # Vitest (jednom; npm run test:watch za watch režim)
 npm run build        # produkcioni build u dist/ (npm run preview ga servira na portu 3000)
 npm run format       # Prettier
 npm run knip         # nekorišćeni fajlovi, export-i i zavisnosti
+npm run gen:api      # TypeScript tipovi API-ja iz ../moji_racuni_be/openapi.yaml
 ```
 
 ## Zavisnosti (backend):

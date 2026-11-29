@@ -105,9 +105,17 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
+    'drf_spectacular',
 ]
 
 REST_FRAMEWORK = {
+    # Greške: {"code", "detail", "fieldErrors"} (moji_racuni_be/exceptions.py)
+    'EXCEPTION_HANDLER': 'moji_racuni_be.exceptions.exception_handler',
+    # Liste: {"results", "page", "pageCount", "count"}, 12 po strani
+    'DEFAULT_PAGINATION_CLASS': 'moji_racuni_be.pagination.PagePagination',
+    'DEFAULT_SCHEMA_CLASS': 'moji_racuni_be.schema.AutoSchema',
+    # DECIMAL (iznosi, količine) je u JSON-u broj, kao i u statistici
+    'COERCE_DECIMAL_TO_STRING': False,
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
@@ -128,6 +136,19 @@ REST_FRAMEWORK = {
         'password': os.getenv('THROTTLE_PASSWORD_RATE', '10/hour'),
         'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
+}
+
+# OpenAPI šema: /api/schema/ (van DEBUG-a samo za prijavljene), Swagger UI samo u DEBUG-u
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Moji Računi API',
+    'DESCRIPTION': 'API aplikacije Moji Računi. Greške imaju oblik {code, detail, fieldErrors}.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SERVE_PERMISSIONS': [
+        'rest_framework.permissions.AllowAny' if DEBUG else 'rest_framework.permissions.IsAuthenticated'
+    ],
+    # Posebne komponente za zahtev i odgovor (npr. read-only polja nisu deo zahteva)
+    'COMPONENT_SPLIT_REQUEST': True,
 }
 
 MEDIA_URL = '/media/'
@@ -256,7 +277,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+# Vremena se u bazi čuvaju u UTC-u; statistika (sat, dan, datum) i periodi se računaju po lokalnom vremenu.
+# Na MariaDB/MySQL-u to traži učitane tabele vremenskih zona (mariadb-tzinfo-to-sql, vidi README.md).
+TIME_ZONE = 'Europe/Belgrade'
 
 USE_I18N = True
 

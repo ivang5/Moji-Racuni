@@ -2,18 +2,15 @@
 Greške pri uvozu računa sa PURS-a.
 
 Svaka greška nosi kod (`code`), HTTP status i poruku za korisnika na srpskom (`detail`);
-view ih pretvara u odgovor {"code": "...", "detail": "..."}.
+exception handler API-ja ih pretvara u odgovor {"code": "...", "detail": "..."}.
 """
+from moji_racuni_be.exceptions import ServiceError
 
 
-class ReceiptImportError(Exception):
+class ReceiptImportError(ServiceError):
     code = "IMPORT_ERROR"
     status_code = 500
     default_detail = "Došlo je do greške pri unosu računa, pokušajte ponovo."
-
-    def __init__(self, detail=None):
-        self.detail = detail or self.default_detail
-        super().__init__(self.detail)
 
 
 class InvalidReceiptUrl(ReceiptImportError):

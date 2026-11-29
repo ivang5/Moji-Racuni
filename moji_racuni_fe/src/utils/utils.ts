@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import type {
   DateRange,
@@ -9,18 +10,27 @@ import type {
 import type { ChartBarPoint, ChartPiePoint, TimeSpan } from "../types/ui";
 
 dayjs.extend(utc);
+dayjs.extend(timezone);
 
 // --- Datumi ---
 
+/** Vremena sa API-ja (račun, prijava, registracija) se prikazuju po vremenu u Srbiji, kao na računu. */
+export const APP_TIME_ZONE = "Europe/Belgrade";
+
+/** Datum izabran na FE-u (npr. u kalendaru), DD/MM/YYYY. */
 export const dateFormatter = (date: Date | string) =>
   dayjs(date).format("DD/MM/YYYY");
 
 export const dateBEFormatter = (date: Date | string) =>
   dayjs(date).format("YYYY-MM-DD");
 
-// Vremena računa i prijava su lokalno vreme označeno kao UTC, pa se prikazuju bez pomeranja
-export const dateTimeFormatter = (date: Date | string) =>
-  dayjs.utc(date).format("DD/MM/YYYY - HH:mm:ss");
+/** Datum i vreme sa API-ja (ISO 8601 sa pomakom), npr. "07/03/2026 - 14:05:09". */
+export const dateTimeFormatter = (date: string) =>
+  dayjs(date).tz(APP_TIME_ZONE).format("DD/MM/YYYY - HH:mm:ss");
+
+/** Datum sa API-ja (ISO 8601 sa pomakom), DD/MM/YYYY po vremenu u Srbiji. */
+export const apiDateFormatter = (date: string) =>
+  dayjs(date).tz(APP_TIME_ZONE).format("DD/MM/YYYY");
 
 export const getTomorrow = () => dayjs().add(1, "day").toDate();
 
@@ -178,15 +188,15 @@ const TIME_SERIES_INDEX: Record<TimeUnit, string> = {
   months: "month",
 };
 
-const timeLabel = (unit: TimeUnit, point: TimeSeriesPoint) => {
+const timeLabel = (unit: TimeUnit, { bucket }: TimeSeriesPoint) => {
   if (unit === "hours") {
-    return `${String(point.hourNum ?? 0).padStart(2, "0")}:00`;
+    return `${String(bucket).padStart(2, "0")}:00`;
   }
   // ISO dan u nedelji (1 = ponedeljak) i mesec (1 = januar)
   if (unit === "weekdays") {
-    return WEEKDAYS[(point.dayofweek ?? 7) - 1] ?? "";
+    return WEEKDAYS[bucket - 1] ?? "";
   }
-  return MONTHS[(point.monthNum ?? 12) - 1] ?? "";
+  return MONTHS[bucket - 1] ?? "";
 };
 
 /** Vremenska serija za bar grafikon, npr. [{ hour: "09:00", count: 2 }]; prazna ako su sve vrednosti 0. */
@@ -201,7 +211,7 @@ export const toTimeSeriesChartData = (
 
   return points.map((point) => ({
     [TIME_SERIES_INDEX[unit]]: timeLabel(unit, point),
-    [value]: point[value] ?? 0,
+    [value]: point[value],
   }));
 };
 

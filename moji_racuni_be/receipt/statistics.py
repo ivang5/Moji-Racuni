@@ -4,13 +4,12 @@ Statistika potrošnje (Početna, Statistika, PDF izveštaj).
 Sve se računa nad base_receipts(user) (REGULAR: svoji računi, ADMIN: računi svih korisnika bez
 duplikata) u periodu `period` = (od, do), sa uključivim granicama.
 
-Vreme računa je lokalno (srpsko) vreme označeno kao UTC, pa se sat, dan i datum izvlače u UTC-u,
-bez konverzije u neku drugu vremensku zonu.
+Vremena su u bazi u UTC-u; sat, dan u nedelji, mesec i datum se izvlače po lokalnom vremenu
+(TIME_ZONE). Na MariaDB-u to radi CONVERT_TZ, koji traži učitane tabele vremenskih zona.
 """
-import datetime as dt
-
 from django.db.models import Avg, Count, F, Max, Sum, Window
 from django.db.models.functions import ExtractHour, ExtractIsoWeekDay, ExtractMonth, RowNumber, TruncDate
+from django.utils import timezone
 
 from receipt.models import Item
 from receipt.selectors import base_receipts, is_admin
@@ -22,9 +21,15 @@ WEEKDAYS = tuple(range(1, 8))
 MONTHS = tuple(range(1, 13))
 
 TIME_UNITS = {
-    "hour": ("hourNum", ExtractHour, HOURS),
-    "weekday": ("dayofweek", ExtractIsoWeekDay, WEEKDAYS),
-    "month": ("monthNum", ExtractMonth, MONTHS),
+    "hours": (ExtractHour, HOURS),
+    "weekdays": (ExtractIsoWeekDay, WEEKDAYS),
+    "months": (ExtractMonth, MONTHS),
+}
+
+#* Rangiranje preduzeća i tipova: po potrošnji ili po broju računa (drugi ključ je druga vrednost)
+TOP_ORDERS = {
+    "spent": ("-priceSum", "-receiptCount"),
+    "visits": ("-receiptCount", "-priceSum"),
 }
 
 
@@ -32,37 +37,31 @@ def _receipts(user, period):
     return base_receipts(user).filter(date__range=period)
 
 
-def fill_buckets(found, buckets, key, value_keys):
+def fill_buckets(found, buckets, value_keys):
     """
-    [{key: kanta, <value_key>: vrednost, ...}] za svaku kantu redom. found: {kanta: red sa vrednostima};
+    [{"bucket": kanta, <value_key>: vrednost, ...}] za svaku kantu redom. found: {kanta: red sa vrednostima};
     kanta koje nema u found dobija 0. Ulazni podaci se ne menjaju.
     """
     return [
-        {key: bucket, **{name: found[bucket][name] if bucket in found else 0 for name in value_keys}}
+        {"bucket": bucket, **{name: found[bucket][name] if bucket in found else 0 for name in value_keys}}
         for bucket in buckets
     ]
 
 
 def receipts_by_time(user, period, unit):
     """
-    Broj računa i potrošnja po kantama (unit: "hour", "weekday", "month"), redom kao u HOURS/WEEKDAYS/MONTHS:
-    [{"hourNum": 1, "count": 2, "spent": Decimal(...)}, ...].
+    Broj računa i potrošnja po kantama (unit: "hours", "weekdays", "months"), redom kao u HOURS/WEEKDAYS/MONTHS:
+    [{"bucket": 1, "count": 2, "spent": Decimal(...)}, ...].
     """
-    key, extract, buckets = TIME_UNITS[unit]
+    extract, buckets = TIME_UNITS[unit]
     rows = (
         _receipts(user, period)
-        .annotate(bucket=extract("date", tzinfo=dt.UTC))
+        .annotate(bucket=extract("date", tzinfo=timezone.get_default_timezone()))
         .values("bucket")
         .annotate(count=Count("id"), spent=Sum("totalPrice"))
         .order_by()
     )
-    return fill_buckets({row["bucket"]: row for row in rows}, buckets, key, ("count", "spent"))
-
-
-def time_series(user, period, unit, value_key):
-    """Jedna vrednost po kanti: [{"hourNum": 1, "count": 2}, ...] (value_key "count" ili "spent")."""
-    key = TIME_UNITS[unit][0]
-    return [{key: row[key], value_key: row[value_key]} for row in receipts_by_time(user, period, unit)]
+    return fill_buckets({row["bucket"]: row for row in rows}, buckets, ("count", "spent"))
 
 
 def total_spent(user, period):
@@ -78,12 +77,12 @@ def total_spent(user, period):
 def most_spent_in_a_day(user, period):
     days = (
         _receipts(user, period)
-        .annotate(day=TruncDate("date", tzinfo=dt.UTC))
+        .annotate(day=TruncDate("date", tzinfo=timezone.get_default_timezone()))
         .values("day")
         .annotate(daySpent=Sum("totalPrice"))
         .order_by()
     )
-    return days.aggregate(mostSpent=Max("daySpent"))
+    return days.aggregate(mostSpent=Max("daySpent"))["mostSpent"]
 
 
 ITEM_FIELDS = ("id", "measurementUnit", "vatType", "name", "price", "quantity", "receipt")
@@ -117,13 +116,14 @@ def visited_companies(user, period):
     )
 
 
-def _top_companies(user, period, limit, order):
+def top_companies(user, period, limit, order):
+    """Preduzeća sa najviše potrošnje (order "spent") ili računa (order "visits")."""
     rows = (
         _receipts(user, period)
         .filter(companyUnit__company__isnull=False)
         .values(companyTin=F("companyUnit__company"), companyName=F("companyUnit__company__name"))
         .annotate(receiptCount=Count("id"), priceSum=Sum("totalPrice"), unitCount=Count("companyUnit", distinct=True))
-        .order_by(*order, "companyTin")[:limit]
+        .order_by(*TOP_ORDERS[order], "companyTin")[:limit]
     )
     return [
         {key: row[key] for key in ("receiptCount", "priceSum", "unitCount", "companyTin", "companyName")}
@@ -131,15 +131,7 @@ def _top_companies(user, period, limit, order):
     ]
 
 
-def most_spent_companies(user, period, limit):
-    return _top_companies(user, period, limit, ("-priceSum", "-receiptCount"))
-
-
-def most_visited_companies(user, period, limit):
-    return _top_companies(user, period, limit, ("-receiptCount", "-priceSum"))
-
-
-def _top_types(user, period, limit, order):
+def top_types(user, period, limit, order):
     """
     Tipovi preduzeća su lični: računi korisnika po tipovima koje je on dodelio preduzećima.
     ADMIN nema statistiku po tipovima (prazna lista).
@@ -151,19 +143,20 @@ def _top_types(user, period, limit, order):
         .filter(companyUnit__company__type__user=user)
         .values(typeId=F("companyUnit__company__type"), companyType=F("companyUnit__company__type__name"))
         .annotate(receiptCount=Count("id"), priceSum=Sum("totalPrice"))
-        .order_by(*order, "typeId")[:limit]
+        .order_by(*TOP_ORDERS[order], "typeId")[:limit]
     )
     return [{key: row[key] for key in ("companyType", "receiptCount", "priceSum")} for row in rows]
 
 
-def most_spent_types(user, period, limit):
-    return _top_types(user, period, limit, ("-priceSum", "-receiptCount"))
-
-
-def most_visited_types(user, period, limit):
-    return _top_types(user, period, limit, ("-receiptCount", "-priceSum"))
-
-
-def company_visits(user, tin):
-    """Broj računa i potrošnja u preduzeću (svi računi, bez ograničenja perioda)."""
-    return base_receipts(user).filter(companyUnit__company=tin).aggregate(visits=Count("id"), spent=Sum("totalPrice"))
+def summary(user, period):
+    """Osnovna statistika perioda (početna strana, Statistika, PDF) u jednom odgovoru."""
+    top_company = top_companies(user, period, 1, "visits")
+    top_item = most_valuable_items(user, period, 1)
+    return {
+        **total_spent(user, period),
+        "mostSpentInADay": most_spent_in_a_day(user, period),
+        **visited_companies(user, period),
+        **most_items_on_receipt(user, period),
+        "topCompany": top_company[0] if top_company else None,
+        "topItem": top_item[0] if top_item else None,
+    }
