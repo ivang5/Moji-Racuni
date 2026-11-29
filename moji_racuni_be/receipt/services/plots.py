@@ -15,7 +15,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.patches import Circle
 from matplotlib.ticker import FuncFormatter
 
-from moji_racuni_be import utils
+from receipt import statistics
 
 BAR_COLOR = "#23c363"
 HATCH_COLOR = "#0cb44f"
@@ -24,7 +24,55 @@ PIE_COLORS = ["#8dd3c7", "#bebada", "#fb8072", "#80b1d3", "#fdb462"]
 PIE_WEDGE_PROPS = {"linewidth": 2, "edgecolor": "white", "linestyle": "solid", "antialiased": True}
 DPI = 400
 
+WEEKDAY_LABELS = {1: "Pon", 2: "Uto", 3: "Sre", 4: "Čet", 5: "Pet", 6: "Sub", 7: "Ned"}
+MONTH_LABELS = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Maj", 6: "Jun", 7: "Jul", 8: "Avg", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Dec"}
+TIME_LABELS = {
+    "hour": lambda hour: f"{hour:02d}:00",
+    "weekday": WEEKDAY_LABELS.get,
+    "month": MONTH_LABELS.get,
+}
+MAX_ITEM_LABEL = 30
+
 _RENDER_LOCK = threading.Lock()
+
+
+def format_chart_val(number):
+    """Kratak zapis iznosa na pie grafikonu: 1234 -> "1.2k", 12345 -> "12.3k", 1234567 -> "1.2M" (bez zaokruživanja)."""
+    digits = str(round(int(number)))
+    match len(digits):
+        case 4:
+            return f"{digits[0]}.{digits[1]}k"
+        case 5:
+            return f"{digits[:2]}.{digits[2]}k"
+        case 6:
+            return f"{digits[:3]}k"
+        case 7:
+            return f"{digits[0]}.{digits[1]}M"
+        case 8:
+            return f"{digits[:2]}.{digits[2]}M"
+        case 9:
+            return f"{digits[:3]}M"
+    return number
+
+
+def time_series_data(rows, unit):
+    """
+    (labele, broj računa, potrošnja) za bar grafikon po vremenu. Labela se pravi iz broja kante
+    (hourNum/dayofweek/monthNum), pa prati redosled kanti (sati: 01:00 ... 23:00, 00:00).
+    """
+    key = statistics.TIME_UNITS[unit][0]
+    label = TIME_LABELS[unit]
+    return [label(row[key]) for row in rows], [row["count"] for row in rows], [row["spent"] for row in rows]
+
+
+def pie_data(rows, label_key, value_key):
+    #* matplotlib pie ne prihvata Decimal (SUM iz baze), već int/float
+    return [row[label_key] for row in rows], [float(row[value_key]) for row in rows]
+
+
+def items_data(items):
+    labels = [item["name"] if len(item["name"]) <= MAX_ITEM_LABEL else f'{item["name"][:MAX_ITEM_LABEL - 3]}...' for item in items]
+    return labels, [item["price"] for item in items]
 
 
 def _short_number(x, pos):
@@ -82,7 +130,7 @@ def _donut(ax, values, labels, title):
     total = float(sum(values))
 
     def absolute_value(percent):
-        return utils.format_chart_val(str(round(percent / 100. * total)))
+        return format_chart_val(str(round(percent / 100. * total)))
 
     ax.pie(x=values, autopct=absolute_value, textprops={'fontsize': 7}, pctdistance=0.8, wedgeprops=PIE_WEDGE_PROPS, colors=PIE_COLORS, startangle=90)
     ax.legend(labels=labels, loc='lower center', bbox_to_anchor=(0.3, -0.18, 0.5, 1), prop={'size': 8}, frameon=False)
@@ -112,29 +160,18 @@ def _items_figure(item_labels, item_values):
     return fig
 
 
-def build_statistics_plots(user, dateFrom, dateTo):
+def build_statistics_plots(user, period):
     """Vraća {"receipts", "spending", "companies", "types", "items"}: PNG slike kodirane u base64."""
-    receipts_by_hour = utils.get_receipts_sum_by_hours(user, dateFrom, dateTo)
-    money_spent_by_hour = utils.get_money_spent_by_hours(user, dateFrom, dateTo)
-    hours, hr_counts, hr_spent = utils.get_receipts_hours_info(receipts_by_hour, money_spent_by_hour)
-    receipts_by_weekday = utils.get_receipts_sum_by_weekdays(user, dateFrom, dateTo)
-    money_spent_by_weekday = utils.get_money_spent_by_weekdays(user, dateFrom, dateTo)
-    weekdays, wd_counts, wd_spent = utils.get_receipts_weekdays_info(receipts_by_weekday, money_spent_by_weekday)
-    receipts_by_month = utils.get_receipts_sum_by_months(user, dateFrom, dateTo)
-    money_spent_by_month = utils.get_money_spent_by_months(user, dateFrom, dateTo)
-    months, mo_counts, mo_spent = utils.get_receipts_months_info(receipts_by_month, money_spent_by_month)
+    hours, hr_counts, hr_spent = time_series_data(statistics.receipts_by_time(user, period, "hour"), "hour")
+    weekdays, wd_counts, wd_spent = time_series_data(statistics.receipts_by_time(user, period, "weekday"), "weekday")
+    months, mo_counts, mo_spent = time_series_data(statistics.receipts_by_time(user, period, "month"), "month")
 
-    most_spent_companies = utils.get_most_spent_companies(user, dateFrom, dateTo, 5)
-    msc_labels, msc_values = utils.get_objects_info(most_spent_companies, "companyName", "priceSum")
-    most_spent_types = utils.get_most_spent_types(user, dateFrom, dateTo, 5)
-    mst_labels, mst_values = utils.get_objects_info(most_spent_types, "companyType", "priceSum")
-    most_visited_companies = utils.get_most_visited_companies(user, dateFrom, dateTo, 5)
-    mvc_labels, mvc_values = utils.get_objects_info(most_visited_companies, "companyName", "receiptCount")
-    most_visited_types = utils.get_most_visited_types(user, dateFrom, dateTo, 5)
-    mvt_labels, mvt_values = utils.get_objects_info(most_visited_types, "companyType", "receiptCount")
+    msc_labels, msc_values = pie_data(statistics.most_spent_companies(user, period, 5), "companyName", "priceSum")
+    mst_labels, mst_values = pie_data(statistics.most_spent_types(user, period, 5), "companyType", "priceSum")
+    mvc_labels, mvc_values = pie_data(statistics.most_visited_companies(user, period, 5), "companyName", "receiptCount")
+    mvt_labels, mvt_values = pie_data(statistics.most_visited_types(user, period, 5), "companyType", "receiptCount")
 
-    most_valuable_items = utils.get_most_valuable_items(user, dateFrom, dateTo, 10)
-    item_labels, item_values = utils.get_most_valuable_items_info(most_valuable_items)
+    item_labels, item_values = items_data(statistics.most_valuable_items(user, period, 10))
 
     figures = {
         "receipts": lambda: _time_bars_figure(

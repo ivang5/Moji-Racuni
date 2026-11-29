@@ -3,9 +3,11 @@ Testovi: računi (filter, detalji, poslednji račun, brisanje).
 Unos računa preko linka je u test_api_receipt_import.py.
 """
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from receipt.models import Item, Receipt
-from receipt.tests.datasets import PERIOD
+from receipt.tests.datasets import PERIOD, assert_json
 from receipt.tests.factories import ItemFactory, ReceiptFactory, utc
 
 pytestmark = pytest.mark.django_db
@@ -65,7 +67,7 @@ def test_receipts_filter_raw_row_shape(auth_client, stats_data):
     row = auth_client(d.alice).get("/api/receipts/filter/", FILTER_ALL).json()["receipts"][0]
 
     #* Raw SQL: DECIMAL -> broj, datum bez vremenske zone; r.* sadrži i invoiceNumber
-    assert row == {
+    assert_json(row, {
         "id": d.a1.id,
         "date": "2025-01-06T09:15:00",
         "link": d.a1.link,
@@ -74,7 +76,7 @@ def test_receipts_filter_raw_row_shape(auth_client, stats_data):
         "user": d.alice.id,
         "totalPrice": 1000.0,
         "totalVat": 90.91,
-    }
+    })
 
 
 @pytest.mark.parametrize(
@@ -159,6 +161,70 @@ def test_receipts_filter_without_required_params_returns_400(regular_client):
     assert regular_client.get("/api/receipts/filter/", params).status_code == 400
 
 
+@pytest.mark.parametrize(
+    "params, field",
+    [
+        pytest.param({"priceFrom": "abc"}, "priceFrom", id="cena-nije-broj"),
+        pytest.param({"priceTo": "NaN"}, "priceTo", id="cena-nan"),
+        pytest.param({"dateFrom": "2025-13-01"}, "dateFrom", id="nepostojeci-datum"),
+        pytest.param({"dateTo": "danas"}, "dateTo", id="datum-tekst"),
+        pytest.param({"orderBy": ""}, "orderBy", id="prazan-orderBy"),
+    ],
+)
+def test_receipts_filter_with_invalid_params_returns_400(regular_client, params, field):
+    #* Ranije je neispravna vrednost išla direktno u SQL (greška baze ili tihi rezultat)
+    response = regular_client.get("/api/receipts/filter/", {**FILTER_ALL, **params})
+
+    assert response.status_code == 400
+    assert field in response.json()
+
+
+@pytest.mark.parametrize("value", ["12a", "-1", "1.5", "1%", "99999999999999999999999"])
+def test_receipts_filter_by_non_numeric_id_finds_nothing(auth_client, stats_data, value):
+    rows = auth_client(stats_data.alice).get("/api/receipts/filter/", {**FILTER_ALL, "id": value}).json()["receipts"]
+
+    assert rows == []
+
+
+def test_receipts_filter_by_non_numeric_tin_finds_nothing(auth_client, stats_data):
+    rows = auth_client(stats_data.alice).get("/api/receipts/filter/", {**FILTER_ALL, "tin": "abc"}).json()["receipts"]
+
+    assert rows == []
+
+
+def test_receipts_filter_search_text_is_literal(auth_client, stats_data):
+    #* "_" i "%" unutar teksta pretrage nisu džokeri (ranije jesu bili, kroz LIKE)
+    client = auth_client(stats_data.alice)
+
+    assert client.get("/api/receipts/filter/", {**FILTER_ALL, "unitName": "Alfa_Market"}).json()["receipts"] == []
+    assert client.get("/api/receipts/filter/", {**FILTER_ALL, "unitName": "Alfa%1"}).json()["receipts"] == []
+
+
+def test_receipts_filter_reads_only_one_page_from_database(regular_client, regular_user):
+    for i in range(30):
+        ReceiptFactory(user=regular_user, date=utc(2025, 1, 1 + i, 12, 0))
+
+    with CaptureQueriesContext(connection) as ctx:
+        body = regular_client.get("/api/receipts/filter/", {**FILTER_ALL, "page": 2}).json()
+
+    assert (body["pageCount"], body["pageNum"], len(body["receipts"])) == (3, 2, 12)
+    #* COUNT za broj stranica + jedan upit sa LIMIT/OFFSET (ne čita se cela tabela)
+    receipt_queries = [q["sql"] for q in ctx.captured_queries if "receipt_receipt" in q["sql"]]
+    assert len(receipt_queries) == 2
+    assert "COUNT(" in receipt_queries[0]
+    assert "LIMIT 12 OFFSET 12" in receipt_queries[1]
+
+
+def test_receipts_filter_pages_are_stable_for_equal_sort_values(regular_client, regular_user):
+    #* Isti datum kod svih računa: drugi ključ sortiranja (id) sprečava ponavljanje/preskakanje između stranica
+    receipts = [ReceiptFactory(user=regular_user, date=utc(2025, 1, 1, 12, 0)) for _ in range(13)]
+
+    page1 = regular_client.get("/api/receipts/filter/", FILTER_ALL).json()["receipts"]
+    page2 = regular_client.get("/api/receipts/filter/", {**FILTER_ALL, "page": 2}).json()["receipts"]
+
+    assert _ids(page1) + _ids(page2) == [r.id for r in receipts]
+
+
 # ----------------------------------------------------------
 #  GET /api/receipts/<id>/
 # ----------------------------------------------------------
@@ -170,7 +236,7 @@ def test_receipt_retrieve_own(regular_client, regular_user):
 
     assert response.status_code == 200
     #* ModelSerializer: DECIMAL -> string, datum -> ISO sa "Z"
-    assert response.json() == {
+    assert_json(response.json(), {
         "id": receipt.id,
         "date": "2025-01-06T09:15:00Z",
         "link": receipt.link,
@@ -179,7 +245,7 @@ def test_receipt_retrieve_own(regular_client, regular_user):
         "totalVat": "90.91",
         "user": regular_user.id,
         "companyUnit": receipt.companyUnit_id,
-    }
+    })
     assert set(response.json()) == SERIALIZED_RECEIPT_FIELDS
 
 
@@ -210,17 +276,28 @@ def test_last_receipt_is_latest_by_date(auth_client, stats_data):
     response = auth_client(d.alice).get("/api/receipts/last/")
 
     assert response.status_code == 200
-    #* Raw SQL sa pozicionim indeksima kolona
-    assert response.json() == {
+    #* Isti oblik kao GET /api/receipts/<id>/ (ReceiptSerializer). Ranije je raw SQL čitao kolone po
+    #* poziciji: iznosi kao brojevi, datum bez "Z", bez invoiceNumber
+    assert_json(response.json(), {
         "id": d.a4.id,
-        "date": "2025-03-02T00:30:00",
+        "date": "2025-03-02T00:30:00Z",
         "link": d.a4.link,
+        "invoiceNumber": None,
         "companyUnit": d.u1.id,
         "user": d.alice.id,
-        "totalPrice": 120.0,
-        "totalVat": 10.91,
-    }
+        "totalPrice": "120.00",
+        "totalVat": "10.91",
+    })
+    assert response.json() == auth_client(d.alice).get(f"/api/receipts/{d.a4.id}/").json()
     assert auth_client(d.bob).get("/api/receipts/last/").json()["id"] == d.b2.id
+
+
+def test_last_receipt_with_same_date_is_the_last_entered(regular_client, regular_user):
+    ReceiptFactory(user=regular_user, date=utc(2025, 5, 1, 10, 0))
+    later = ReceiptFactory(user=regular_user, date=utc(2025, 5, 1, 10, 0))
+    ReceiptFactory(user=regular_user, date=utc(2025, 4, 30, 10, 0))
+
+    assert regular_client.get("/api/receipts/last/").json()["id"] == later.id
 
 
 def test_last_receipt_without_receipts_returns_404(regular_client):

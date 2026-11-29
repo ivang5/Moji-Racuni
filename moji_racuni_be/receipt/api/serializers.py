@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from moji_racuni_be.query_params import PeriodSerializer, PriceField, TextParamField
 from receipt.models import Item, Receipt, Report
 
 
@@ -52,3 +53,26 @@ class ReportResponseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Report
         fields = ['response', 'closed']
+
+
+class ReceiptFilterQuerySerializer(PeriodSerializer):
+    """Query parametri liste računa (GET /api/receipts/filter/)."""
+
+    id = TextParamField()
+    unitName = TextParamField()
+    tin = TextParamField()
+    priceFrom = PriceField()
+    priceTo = PriceField()
+    orderBy = TextParamField()
+    ascendingOrder = TextParamField()
+
+
+class ReportFilterQuerySerializer(PeriodSerializer):
+    """Query parametri liste prijava (GET /api/reports/filter/)."""
+
+    id = TextParamField()
+    receipt = TextParamField()
+    user = TextParamField()
+    request = TextParamField()
+    orderBy = TextParamField()
+    ascendingOrder = TextParamField()

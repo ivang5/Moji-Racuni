@@ -4,7 +4,9 @@ Testovi: lični tipovi preduzeća (/api/company/types/...).
 import pytest
 
 from company.models import CompanyType
-from receipt.tests.datasets import PERIOD
+from company.tests.factories import CompanyTypeFactory
+from receipt.tests.datasets import PERIOD, assert_json
+from receipt.tests.factories import ReceiptFactory, utc
 
 pytestmark = pytest.mark.django_db
 
@@ -185,18 +187,36 @@ def test_most_spent_and_most_visited_types_regular(alice_client, auth_client, st
     ]
     bob = auth_client(stats_data.bob)
 
-    assert alice_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json() == expected
-    assert alice_client.get("/api/company/types/most-visited/", {**PERIOD, "limit": 10}).json() == expected
-    assert alice_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 1}).json() == expected[:1]
-    assert bob.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json() == [
+    assert_json(alice_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json(), expected)
+    assert_json(alice_client.get("/api/company/types/most-visited/", {**PERIOD, "limit": 10}).json(), expected)
+    assert_json(alice_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 1}).json(), expected[:1])
+    assert_json(bob.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json(), [
         {"companyType": "Prodavnica", "receiptCount": 2, "priceSum": 1500.0}
-    ]
+    ])
 
 
-def test_most_spent_and_most_visited_types_admin_is_empty(admin_api_client, stats_data):
-    #* Tipovi su lični, a ADMIN upit filtrira po tipovima samog admina (šta ADMIN treba da vidi još nije odlučeno)
-    assert admin_api_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json() == []
-    assert admin_api_client.get("/api/company/types/most-visited/", {**PERIOD, "limit": 10}).json() == []
+def test_most_spent_and_most_visited_types_admin_is_empty(admin_api_client, admin_user, stats_data):
+    #* Tipovi su lični: ADMIN nema statistiku po tipovima (FE sakriva tu sekciju), čak ni kada je
+    #* sam napravio tip. Ranije je ADMIN dobijao račune svih korisnika po svojim tipovima.
+    admin_type = CompanyTypeFactory(user=admin_user, name="Admin tip")
+    stats_data.c1.type.add(admin_type)
+
+    assert_json(admin_api_client.get("/api/company/types/most-spent/", {**PERIOD, "limit": 10}).json(), [])
+    assert_json(admin_api_client.get("/api/company/types/most-visited/", {**PERIOD, "limit": 10}).json(), [])
+
+
+def test_types_of_regular_count_every_own_receipt(alice_client, stats_data):
+    #* Dva računa korisnika sa istim linkom se računaju oba (kao u ostaloj REGULAR statistici).
+    #* Ranije je ovde, i samo ovde, za REGULAR postojala deduplikacija po linku
+    d = stats_data
+    ReceiptFactory(user=d.alice, date=utc(2025, 6, 1, 10, 0), companyUnit=d.u3, totalPrice="100.00", link=d.a2.link)
+
+    rows = alice_client.get("/api/company/types/most-visited/", {**PERIOD, "limit": 10}).json()
+
+    assert_json(rows, [
+        {"companyType": "Market", "receiptCount": 3, "priceSum": 4120.0},
+        {"companyType": "Apoteka", "receiptCount": 2, "priceSum": 350.5},
+    ])
 
 
 @pytest.mark.parametrize("path", ["/api/company/types/most-spent/", "/api/company/types/most-visited/"])

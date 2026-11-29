@@ -2,6 +2,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from company.models import Company, CompanyType, CompanyUnit
+from moji_racuni_be.query_params import TextParamField
 
 #* Pillow format -> ekstenzija fajla; drugi formati (gif, bmp, svg...) se ne prihvataju
 COMPANY_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
@@ -52,3 +53,13 @@ class CompanyImageSerializer(serializers.Serializer):
     @property
     def extension(self):
         return COMPANY_IMAGE_FORMATS[self.validated_data['img'].image.format]
+
+
+class CompanyFilterQuerySerializer(serializers.Serializer):
+    """Query parametri liste preduzeća (GET /api/companies/filter/)."""
+
+    name = TextParamField()
+    tin = TextParamField()
+    type = TextParamField()
+    orderBy = TextParamField()
+    ascendingOrder = TextParamField()

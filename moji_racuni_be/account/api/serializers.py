@@ -5,6 +5,7 @@ from django.utils import translation
 from rest_framework import serializers
 
 from account.models import User
+from moji_racuni_be.query_params import TextParamField
 
 USER_FIELDS = ['id', 'username', 'email', 'role', 'date_joined', 'is_active']
 
@@ -96,3 +97,13 @@ class PasswordChangeSerializer(serializers.Serializer):
     def validate(self, attrs):
         _validate_new_password(attrs['password'], self.context['user'])
         return attrs
+
+
+class UserFilterQuerySerializer(serializers.Serializer):
+    """Query parametri liste korisnika (GET /api/users/filter/)."""
+
+    id = TextParamField()
+    username = TextParamField()
+    email = TextParamField()
+    orderBy = TextParamField()
+    ascendingOrder = TextParamField()

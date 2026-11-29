@@ -4,13 +4,21 @@ from rest_framework.response import Response
 from rest_framework import viewsets
 from rest_framework import status
 from rest_framework.decorators import action
-from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from .serializers import CompanySerializer, CompanyUnitSerializer, CompanyTypeSerializer, CompanyImageSerializer
+from .serializers import (
+    CompanyFilterQuerySerializer,
+    CompanyImageSerializer,
+    CompanySerializer,
+    CompanyTypeSerializer,
+    CompanyUnitSerializer,
+)
+from company import selectors
 from company.models import Company, CompanyUnit
-from moji_racuni_be import utils
+from moji_racuni_be.listing import paginate
 from moji_racuni_be.permissions import IsAdminRole
+from moji_racuni_be.query_params import parse_query, query_period, query_period_and_limit
+from receipt import statistics
 
 
 class CompanyViewSet(viewsets.ViewSet):
@@ -22,64 +30,23 @@ class CompanyViewSet(viewsets.ViewSet):
 
     @action(detail=False, url_path='visited', url_name='visited')
     def visited(self, request):
-        user = request.user
-        dateFrom = self.request.query_params.get('dateFrom')
-        dateTo = self.request.query_params.get('dateTo')
-        if (not dateFrom or not dateTo):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        visited_info = utils.count_visited_companies(user, dateFrom, dateTo)
-        return Response(visited_info)
-    
+        return Response(statistics.visited_companies(request.user, query_period(request)))
+
     @action(detail=False, url_path='most-spent', url_name='most-spent')
     def most_spent(self, request):
-        user = request.user
-        dateFrom = self.request.query_params.get('dateFrom')
-        dateTo = self.request.query_params.get('dateTo')
-        limit = self.request.query_params.get('limit')
-        if (not dateFrom or not dateTo):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        try:
-            most_spent_info = utils.get_most_spent_companies(user, dateFrom, dateTo, int(limit))
-            return Response(most_spent_info)
-        except ValueError:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-    
+        date_range, limit = query_period_and_limit(request)
+        return Response(statistics.most_spent_companies(request.user, date_range, limit))
+
     @action(detail=False, url_path='most-visited', url_name='most-visited')
     def most_visited(self, request):
-        user = request.user
-        dateFrom = self.request.query_params.get('dateFrom')
-        dateTo = self.request.query_params.get('dateTo')
-        limit = self.request.query_params.get('limit')
-        if (not dateFrom or not dateTo):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        try:
-            most_visited_info = utils.get_most_visited_companies(user, dateFrom, dateTo, int(limit))
-            return Response(most_visited_info)
-        except ValueError:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        
+        date_range, limit = query_period_and_limit(request)
+        return Response(statistics.most_visited_companies(request.user, date_range, limit))
+
     @action(detail=False, url_path='filter', url_name='filter')
     def filter_companies(self, request):
-        user = request.user
-        name = self.request.query_params.get('name')
-        tin = self.request.query_params.get('tin')
-        type = self.request.query_params.get('type')
-        orderBy = self.request.query_params.get('orderBy')
-        ascendingOrder = self.request.query_params.get('ascendingOrder')
-        if (not name or not tin or not type or not orderBy or not ascendingOrder):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        filtered_companies = utils.filter_companies(user, name, tin, type, orderBy, ascendingOrder)
-        p = Paginator(filtered_companies, 12)
-        try:
-            page = p.page(self.request.query_params.get('page'))
-        except (EmptyPage, PageNotAnInteger):
-            page = p.page(1)
-        res = {
-            "pageCount": p.num_pages,
-            "pageNum": page.number,
-            "companies": page.object_list
-        }
-        return Response(res)
+        params = parse_query(CompanyFilterQuerySerializer, request)
+        companies = selectors.filter_companies(request.user, params)
+        return Response(paginate(companies, request.query_params.get('page'), 'companies'))
 
     def retrieve(self, request, pk=None):
         queryset = Company.objects.all()
@@ -89,12 +56,11 @@ class CompanyViewSet(viewsets.ViewSet):
     
     @action(detail=True, url_path='visits', url_name='visits')
     def visits(self, request, pk=None):
-        user = request.user
         try:
-            company_visits = utils.get_company_visits(user, pk)
-            return Response(company_visits)
+            tin = int(pk)
         except ValueError:
             return Response(status=status.HTTP_400_BAD_REQUEST)
+        return Response(statistics.company_visits(request.user, tin))
     
     @action(detail=True, methods=['put'], url_path='change-type', url_name='change_type')
     def change_type(self, request, pk=None):
@@ -155,31 +121,13 @@ class CompanyTypeViewSet(viewsets.ViewSet):
     
     @action(detail=False, url_path='most-spent', url_name='most-spent')
     def most_spent(self, request):
-        user = request.user
-        dateFrom = self.request.query_params.get('dateFrom')
-        dateTo = self.request.query_params.get('dateTo')
-        limit = self.request.query_params.get('limit')
-        if (not dateFrom or not dateTo):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        try:
-            most_spent_info = utils.get_most_spent_types(user, dateFrom, dateTo, int(limit))
-            return Response(most_spent_info)
-        except ValueError:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-    
+        date_range, limit = query_period_and_limit(request)
+        return Response(statistics.most_spent_types(request.user, date_range, limit))
+
     @action(detail=False, url_path='most-visited', url_name='most-visited')
     def most_visited(self, request):
-        user = request.user
-        dateFrom = self.request.query_params.get('dateFrom')
-        dateTo = self.request.query_params.get('dateTo')
-        limit = self.request.query_params.get('limit')
-        if (not dateFrom or not dateTo):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        try:
-            most_visited_info = utils.get_most_visited_types(user, dateFrom, dateTo, int(limit))
-            return Response(most_visited_info)
-        except ValueError:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
+        date_range, limit = query_period_and_limit(request)
+        return Response(statistics.most_visited_types(request.user, date_range, limit))
 
     def create(self, request):
         user = request.user

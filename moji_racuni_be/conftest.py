@@ -13,6 +13,10 @@ import re
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 import pytest
+
+#* Pomoćne assert funkcije golden testova (assert_json) dobijaju detaljan ispis razlike
+pytest.register_assert_rewrite("receipt.tests.datasets")
+
 from django.urls import Resolver404, URLResolver, get_resolver
 from rest_framework.routers import APIRootView
 from rest_framework.test import APIClient
