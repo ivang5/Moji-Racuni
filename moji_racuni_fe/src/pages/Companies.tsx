@@ -32,7 +32,8 @@ type TypeValidation = {
 type CompanyFilterForm = HTMLFormElement & {
   name: HTMLInputElement;
   tin: HTMLInputElement;
-  type: HTMLInputElement;
+  // Nema ga za ADMIN-a (tipovi su lični)
+  type?: HTMLInputElement;
 };
 
 type CompanyTypeForm = HTMLFormElement & {
@@ -89,7 +90,9 @@ const Companies = () => {
 
   const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
-  const sortByOptions = ["Naziv", "PIB", "Tip"];
+  const { userId, isAdmin } = useAuthUser();
+  // Tipovi preduzeća su lični: ADMIN ih nema, pa nema ni pretrage i sortiranja po tipu
+  const sortByOptions = isAdmin ? ["Naziv", "PIB"] : ["Naziv", "PIB", "Tip"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
   const { data: companyTypes = [] } = useCompanyTypesQuery();
   const orderBy = getCompanyOrderCode(sortBy);
@@ -115,7 +118,6 @@ const Companies = () => {
     useChangeCompanyImageMutation();
   const { data: modalCompany } = useFullCompanyInfoQuery(selectedCompanyTin);
   const companies = companiesData?.companies || [];
-  const { userId } = useAuthUser();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -147,7 +149,7 @@ const Companies = () => {
     if (form.tin.value.trim() !== "") {
       tin = form.tin.value.trim();
     }
-    if (form.type.value !== "") {
+    if (form.type && form.type.value !== "") {
       type = form.type.value;
     }
 
@@ -380,7 +382,14 @@ const Companies = () => {
                     type="text"
                     inline={true}
                   />
-                  <FormGroup name="type" text="Tip" type="text" inline={true} />
+                  {!isAdmin && (
+                    <FormGroup
+                      name="type"
+                      text="Tip"
+                      type="text"
+                      inline={true}
+                    />
+                  )}
                 </div>
                 <button
                   className="btn btn-primary btn-round mb-2"

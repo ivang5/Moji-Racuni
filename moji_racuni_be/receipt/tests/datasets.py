@@ -92,6 +92,27 @@ def build_stats_dataset(admin):
 
 
 # ----------------------------------------------------------
+#  Poređenje JSON odgovora sa tipovima vrednosti
+# ----------------------------------------------------------
+
+def typed(value):
+    """
+    JSON vrednost u kojoj je svaki list par (tip, vrednost), da bi se 1, 1.0 i True razlikovali
+    (npr. COUNT -> int, SUM/AVG -> float, bool kolona iz raw SQL-a -> 0/1).
+    """
+    if isinstance(value, dict):
+        return {key: typed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [typed(item) for item in value]
+    return (type(value).__name__, value)
+
+
+def assert_json(actual, expected):
+    """Isti JSON, uključujući tip svake vrednosti (int/float/bool/None)."""
+    assert typed(actual) == typed(expected)
+
+
+# ----------------------------------------------------------
 #  Pomoćne funkcije za očekivane liste "po satima/danima/mesecima"
 # ----------------------------------------------------------
 

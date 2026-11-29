@@ -9,14 +9,16 @@ type DateRangeParams = {
   dateTo: string;
 };
 
-const useStatisticsMostVisitedTypesQuery = ({
-  dateFrom,
-  dateTo,
-}: DateRangeParams) => {
+// Tipovi preduzeća su lični; za ADMIN-a se upit ne šalje (enabled = false).
+const useStatisticsMostVisitedTypesQuery = (
+  { dateFrom, dateTo }: DateRangeParams,
+  enabled = true,
+) => {
   const api = useApi();
 
   return useQuery<StatsAggregationPoint[]>({
     queryKey: statsKeys.mostVisitedTypes({ dateFrom, dateTo, limit: 10 }),
+    enabled,
     queryFn: async () => {
       const response = await api.getMostVisitedTypesInfo(dateFrom, dateTo, 10);
 

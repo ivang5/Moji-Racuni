@@ -18,6 +18,12 @@ class Receipt(models.Model):
             #* Korisnik isti račun unosi samo jednom; različiti korisnici mogu da unesu isti račun
             models.UniqueConstraint(fields=['user', 'invoiceNumber'], name='receipt_unique_user_invoice_number'),
         ]
+        indexes = [
+            #* Statistika i lista računa korisnika (user + period, sortiranje po datumu)
+            models.Index(fields=['user', 'date'], name='receipt_user_date_idx'),
+            #* Statistika i lista računa svih korisnika (ADMIN)
+            models.Index(fields=['date'], name='receipt_date_idx'),
+        ]
 
 class Item(models.Model):
     class MeasurementUnit(models.TextChoices):
@@ -56,4 +62,11 @@ class Report(models.Model):
     response = models.TextField(null=True)
     closed = models.BooleanField(default=False)
     seen = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [
+            #* Lista prijava korisnika (REGULAR) i svih prijava / poslednja prijava (ADMIN)
+            models.Index(fields=['user', 'date'], name='report_user_date_idx'),
+            models.Index(fields=['date'], name='report_date_idx'),
+        ]
     

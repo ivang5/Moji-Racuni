@@ -39,6 +39,7 @@ import useStatisticsMostSpentTypesQuery from "../hooks/queries/useStatisticsMost
 import useStatisticsMostVisitedTypesQuery from "../hooks/queries/useStatisticsMostVisitedTypesQuery";
 import useStatisticsMostValuableItemsQuery from "../hooks/queries/useStatisticsMostValuableItemsQuery";
 import useStatisticsPlotsQuery from "../hooks/queries/useStatisticsPlotsQuery";
+import useAuthUser from "../hooks/useAuthUser";
 
 const pdfBlobCache = new Map<string, Blob>();
 
@@ -74,8 +75,16 @@ const Statistics = () => {
     useStatisticsMostSpentCompaniesQuery(dateParams);
   const mostVisitedCompaniesQuery =
     useStatisticsMostVisitedCompaniesQuery(dateParams);
-  const mostSpentTypesQuery = useStatisticsMostSpentTypesQuery(dateParams);
-  const mostVisitedTypesQuery = useStatisticsMostVisitedTypesQuery(dateParams);
+  // Tipovi preduzeća su lični (ADMIN ih nema), pa se ADMIN-u ta sekcija ne prikazuje ni u PDF-u
+  const { isAdmin } = useAuthUser();
+  const mostSpentTypesQuery = useStatisticsMostSpentTypesQuery(
+    dateParams,
+    !isAdmin,
+  );
+  const mostVisitedTypesQuery = useStatisticsMostVisitedTypesQuery(
+    dateParams,
+    !isAdmin,
+  );
   const mostValuableItemsQuery =
     useStatisticsMostValuableItemsQuery(dateParams);
   const statPlotsQuery = useStatisticsPlotsQuery(dateParams);
@@ -680,28 +689,32 @@ const Statistics = () => {
                 Nedovoljno podataka da bi se prikazali grafikoni!
               </p>
             )}
-            <h2 className="statistics__chart-wrapper-title mt-5">
-              Tipovi preduzeća
-            </h2>
-            {mostSpentTypes.length !== 0 ? (
-              <div className="statistics__chart-wrapper mt-4">
-                <Chart
-                  type="pie"
-                  data={mostSpentTypes}
-                  tooltip="cena"
-                  title="Najveći troškovi"
-                />
-                <Chart
-                  type="pie"
-                  data={mostVisitedTypes}
-                  tooltip="broj"
-                  title="Najposećeniji"
-                />
-              </div>
-            ) : (
-              <p className="statistics__chart-wrapper-text">
-                Nedovoljno podataka da bi se prikazali grafikoni!
-              </p>
+            {!isAdmin && (
+              <>
+                <h2 className="statistics__chart-wrapper-title mt-5">
+                  Tipovi preduzeća
+                </h2>
+                {mostSpentTypes.length !== 0 ? (
+                  <div className="statistics__chart-wrapper mt-4">
+                    <Chart
+                      type="pie"
+                      data={mostSpentTypes}
+                      tooltip="cena"
+                      title="Najveći troškovi"
+                    />
+                    <Chart
+                      type="pie"
+                      data={mostVisitedTypes}
+                      tooltip="broj"
+                      title="Najposećeniji"
+                    />
+                  </div>
+                ) : (
+                  <p className="statistics__chart-wrapper-text">
+                    Nedovoljno podataka da bi se prikazali grafikoni!
+                  </p>
+                )}
+              </>
             )}
           </>
         )}

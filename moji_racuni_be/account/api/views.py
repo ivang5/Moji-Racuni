@@ -1,5 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -11,13 +10,16 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, Toke
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
+from account import selectors
 from account.models import User
-from moji_racuni_be import utils
+from moji_racuni_be.listing import paginate
 from moji_racuni_be.permissions import IsAdminRole
+from moji_racuni_be.query_params import parse_query
 from .serializers import (
     AdminUserUpdateSerializer,
     PasswordChangeSerializer,
     RegistrationSerializer,
+    UserFilterQuerySerializer,
     UserSerializer,
     UserUpdateSerializer,
 )
@@ -94,25 +96,8 @@ class UserViewSet(viewsets.ViewSet):
 
     @action(detail=False)
     def filter_users(self, request):
-        id = self.request.query_params.get('id')
-        username = self.request.query_params.get('username')
-        email = self.request.query_params.get('email')
-        orderBy = self.request.query_params.get('orderBy')
-        ascendingOrder = self.request.query_params.get('ascendingOrder')
-        if (not id or not username or not email or not orderBy or not ascendingOrder):
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-        filtered_users = utils.filter_users(id, username, email, orderBy, ascendingOrder)
-        p = Paginator(filtered_users, 12)
-        try:
-            page = p.page(self.request.query_params.get('page'))
-        except (EmptyPage, PageNotAnInteger):
-            page = p.page(1)
-        res = {
-            "pageCount": p.num_pages,
-            "pageNum": page.number,
-            "users": page.object_list
-        }
-        return Response(res)
+        users = selectors.filter_users(parse_query(UserFilterQuerySerializer, request))
+        return Response(paginate(users, request.query_params.get('page'), 'users'))
 
     def create(self, request):
         username = _request_value(request, 'username')

@@ -10,6 +10,7 @@ from django.conf import settings
 
 from account.models import User
 from account.tests.factories import DEFAULT_PASSWORD, UserFactory
+from receipt.tests.datasets import assert_json
 
 pytestmark = pytest.mark.django_db
 
@@ -104,14 +105,30 @@ def test_users_filter_is_case_and_accent_insensitive(admin_api_client, params):
     assert [u["username"] for u in response.json()["users"]] == ["Marko"]
 
 
+def test_users_filter_by_id_is_exact(admin_api_client):
+    users = [UserFactory(username=f"korisnik_{i:02d}") for i in range(12)]
+    target = users[1]
+
+    rows = admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "id": target.id}).json()["users"]
+
+    #* Kao ID u pretrazi računa i prijava. Ranije deo broja: "1" je nalazio i 10, 11, 21...
+    assert [u["id"] for u in rows] == [target.id]
+    assert admin_api_client.get("/api/users/filter/", {**FILTER_ALL, "id": "1x"}).json()["users"] == []
+
+
 def test_users_filter_row_shape(admin_api_client, regular_user):
     row = admin_api_client.get("/api/users/filter/", FILTER_ALL).json()["users"][0]
 
-    #* Raw SQL sa eksplicitnim kolonama (bez heša lozinke i internih polja); is_active je 0/1
+    #* Oblik reda kao kod raw SQL upita: is_active je 0/1, datum bez vremenske zone (sa mikrosekundama)
+    assert_json(row, {
+        "id": regular_user.id,
+        "username": "regular",
+        "email": "regular@example.com",
+        "role": "REGULAR",
+        "date_joined": regular_user.date_joined.replace(tzinfo=None).isoformat(),
+        "is_active": 1,
+    })
     assert set(row) == USER_FIELDS
-    assert row["username"] == "regular"
-    assert row["role"] == "REGULAR"
-    assert row["is_active"] == 1
 
 
 def test_users_filter_does_not_expose_password_hash(admin_api_client, regular_user):

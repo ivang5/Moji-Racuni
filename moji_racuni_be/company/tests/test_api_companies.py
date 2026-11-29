@@ -13,8 +13,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
 from company.models import Company, CompanyUnit
-from company.tests.factories import CompanyFactory, CompanyUnitFactory
-from receipt.tests.datasets import PERIOD
+from company.tests.factories import CompanyFactory, CompanyTypeFactory, CompanyUnitFactory
+from receipt.tests.datasets import PERIOD, assert_json
+from receipt.tests.factories import ReceiptFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -69,10 +70,10 @@ def test_companies_filter_regular_sees_only_visited_companies(alice_client, stat
     body = response.json()
     assert (body["pageCount"], body["pageNum"]) == (1, 1)
     #* Gama Pekara (samo bob) se ne vidi; raw SQL red: preduzeće bez slike ima image "" (serializer vraća null)
-    assert body["companies"] == [
+    assert_json(body["companies"], [
         {"tin": 100000001, "name": "Alfa Market", "image": ""},
         {"tin": 100000002, "name": "Beta Apoteka", "image": ""},
-    ]
+    ])
 
 
 def test_companies_filter_admin_sees_all_companies(admin_api_client, stats_data):
@@ -97,6 +98,35 @@ def test_companies_filter_params(alice_client, stats_data, params, expected):
     rows = alice_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, **params}).json()["companies"]
 
     assert _tins(rows) == expected
+
+
+def test_companies_filter_by_type_uses_only_own_types(alice_client, auth_client, stats_data):
+    #* "Prodavnica" je bob-ov tip (Alfa Market, Gama Pekara). Ranije je alice preko njega nalazila Alfa Market
+    assert alice_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["companies"] == []
+
+    bob_rows = auth_client(stats_data.bob).get(
+        "/api/companies/filter/", {**COMPANY_FILTER_ALL, "type": "prodavnica"}
+    ).json()["companies"]
+    assert _tins(bob_rows) == [100000001, 100000003]
+
+
+def test_companies_filter_sort_by_type_uses_own_types(auth_client, stats_data):
+    d = stats_data
+    client = auth_client(d.bob)
+    d.c3.type.set([CompanyTypeFactory(user=d.bob, name="Ananas")])
+    ReceiptFactory(user=d.bob, companyUnit=d.u3)
+
+    rows = client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "orderBy": "type", "ascendingOrder": "asc"}).json()["companies"]
+
+    #* bob: Beta Apoteka bez svog tipa (NULL prvi), Gama Pekara "Ananas", Alfa Market "Prodavnica".
+    #* Ranije je Beta Apoteka sortirana po tipu "Apoteka" koji joj je dala alice (posle "Ananas")
+    assert _tins(rows) == [100000002, 100000003, 100000001]
+
+
+def test_company_with_types_of_several_users_is_listed_once(admin_api_client, stats_data):
+    rows = admin_api_client.get("/api/companies/filter/", {**COMPANY_FILTER_ALL, "orderBy": "type"}).json()["companies"]
+
+    assert _tins(rows) == [100000001, 100000002, 100000003]
 
 
 def test_companies_filter_pagination(admin_api_client):
@@ -127,15 +157,15 @@ BETA_ALICE = _company_row(1, 250.5, 1, 100000002, "Beta Apoteka")
 
 
 def test_visited_companies(alice_client, admin_api_client):
-    assert alice_client.get("/api/companies/visited/", PERIOD).json() == {"companyCount": 2, "unitCount": 3}
+    assert_json(alice_client.get("/api/companies/visited/", PERIOD).json(), {"companyCount": 2, "unitCount": 3})
     #* ADMIN: bez deduplikacije, ali B1 je u istom prodajnom mestu kao A1 pa ne menja brojeve
-    assert admin_api_client.get("/api/companies/visited/", PERIOD).json() == {"companyCount": 3, "unitCount": 4}
+    assert_json(admin_api_client.get("/api/companies/visited/", PERIOD).json(), {"companyCount": 3, "unitCount": 4})
 
 
 def test_most_spent_and_most_visited_companies_regular(alice_client):
-    assert alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json() == [ALFA_ALICE, BETA_ALICE]
-    assert alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 1}).json() == [ALFA_ALICE]
-    assert alice_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json() == [ALFA_ALICE, BETA_ALICE]
+    assert_json(alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), [ALFA_ALICE, BETA_ALICE])
+    assert_json(alice_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 1}).json(), [ALFA_ALICE])
+    assert_json(alice_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), [ALFA_ALICE, BETA_ALICE])
 
 
 def test_most_spent_and_most_visited_companies_other_regular(auth_client, stats_data):
@@ -143,17 +173,17 @@ def test_most_spent_and_most_visited_companies_other_regular(auth_client, stats_
     alfa = _company_row(1, 1000.0, 1, 100000001, "Alfa Market")
     gama = _company_row(1, 500.0, 1, 100000003, "Gama Pekara")
 
-    assert client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json() == [alfa, gama]
+    assert_json(client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), [alfa, gama])
     #* Isti broj poseta -> sekundarno po iznosu
-    assert client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json() == [alfa, gama]
+    assert_json(client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), [alfa, gama])
 
 
 def test_most_spent_and_most_visited_companies_admin(admin_api_client, stats_data):
     gama = _company_row(1, 500.0, 1, 100000003, "Gama Pekara")
     expected = [ALFA_ALICE, gama, BETA_ALICE]
 
-    assert admin_api_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json() == expected
-    assert admin_api_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json() == expected
+    assert_json(admin_api_client.get("/api/companies/most-spent/", {**PERIOD, "limit": 5}).json(), expected)
+    assert_json(admin_api_client.get("/api/companies/most-visited/", {**PERIOD, "limit": 5}).json(), expected)
 
 
 @pytest.mark.parametrize("path", ["/api/companies/most-spent/", "/api/companies/most-visited/"])
@@ -164,10 +194,11 @@ def test_most_spent_visited_companies_bad_params_return_400(regular_client, path
 
 def test_company_visits(alice_client, admin_api_client, stats_data):
     tin = stats_data.c1.tin
-    #* Bez filtera po periodu (uključuje A_OUT iz 2024) i bez ADMIN deduplikacije
-    assert alice_client.get(f"/api/companies/{tin}/visits/").json() == {"visits": 4, "spent": 5119.99}
-    assert admin_api_client.get(f"/api/companies/{tin}/visits/").json() == {"visits": 5, "spent": 6119.99}
-    assert alice_client.get(f"/api/companies/{stats_data.c3.tin}/visits/").json() == {"visits": 0, "spent": None}
+    #* Bez filtera po periodu (uključuje A_OUT iz 2024). ADMIN: deduplikovani računi kao u ostaloj
+    #* statistici, B1 (isti račun kao A1) se ne računa; ranije bez deduplikacije: 5 poseta, 6119.99
+    assert_json(alice_client.get(f"/api/companies/{tin}/visits/").json(), {"visits": 4, "spent": 5119.99})
+    assert_json(admin_api_client.get(f"/api/companies/{tin}/visits/").json(), {"visits": 4, "spent": 5119.99})
+    assert_json(alice_client.get(f"/api/companies/{stats_data.c3.tin}/visits/").json(), {"visits": 0, "spent": None})
 
 
 # ----------------------------------------------------------
