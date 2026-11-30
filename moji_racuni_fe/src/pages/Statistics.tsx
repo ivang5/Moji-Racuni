@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { TypeAnimation } from "react-type-animation";
 import DatePicker from "react-datepicker";
 import {
   dateBEFormatter,
@@ -12,7 +12,6 @@ import {
 } from "../utils/utils";
 import Chart from "../components/Chart";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
 import InfoIcon from "../icons/info-icon.png";
 import { downloadBlob } from "../utils/downloadBlob";
 import { getStatPlots } from "../services/statsService";
@@ -26,7 +25,6 @@ import {
   useStatisticsTopCompanyTypesQuery,
 } from "../hooks/queries/useStatisticsTopQueries";
 import useAuthUser from "../hooks/useAuthUser";
-import useToast from "../hooks/useToast";
 
 const Statistics = () => {
   const [showSpendings, setShowSpendings] = useState(true);
@@ -40,7 +38,6 @@ const Statistics = () => {
   const workerRef = useRef<Worker | null>(null);
   const lastPdfRef = useRef<{ key: string; blob: Blob } | null>(null);
   const queryClient = useQueryClient();
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
   const fromDateStr = dateBEFormatter(fromDate);
   const toDateStr = dateBEFormatter(toDate);
 
@@ -188,11 +185,7 @@ const Statistics = () => {
       }
       downloadBlob(blob, "Statistika.pdf");
     } catch {
-      showToast({
-        title: "Greška",
-        text: "PDF nije napravljen, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("PDF nije napravljen, pokušajte ponovo.");
     } finally {
       setPdfGenerating(false);
     }
@@ -201,13 +194,7 @@ const Statistics = () => {
   return (
     <div className="l-container" data-legacy>
       <div className="statistics">
-        <TypeAnimation
-          className="text-animator u-pt-1 u-pb-3"
-          sequence={["Pregled statistike"]}
-          wrapper="h1"
-          speed={20}
-          cursor={false}
-        />
+        <h1 className="u-pt-1 u-pb-3">Pregled statistike</h1>
         <div className="statistics__search u-mb-1">
           <div
             className={
@@ -648,14 +635,6 @@ const Statistics = () => {
           </>
         )}
       </div>
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
-      )}
     </div>
   );
 };

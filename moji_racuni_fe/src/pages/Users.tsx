@@ -1,14 +1,12 @@
 import React, { useState } from "react";
-import { TypeAnimation } from "react-type-animation";
+import { toast } from "sonner";
 import { getUserOrderCode } from "../utils/utils";
 import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
 import User from "../components/User";
 import UserCard from "../components/UserCard";
-import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
@@ -48,8 +46,6 @@ const Users = () => {
     },
     isBlocked: !isAdmin,
   });
-
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
   const sortByOptions = ["ID", "Status", "Kor. ime", "Ime", "Prezime", "Email"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
@@ -124,20 +120,15 @@ const Users = () => {
     try {
       newUser = await updateUserMutation({ id, input });
     } catch {
-      showToast({
-        title: "Greška",
-        text: "Status korisnika nije promenjen, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("Status korisnika nije promenjen, pokušajte ponovo.");
       return;
     }
     resetModal();
-    showToast({
-      title: "Uspešno",
-      text: newUser.is_active
+    toast.success(
+      newUser.is_active
         ? "Korisnik više nije blokiran."
         : "Korisnik je uspešno blokiran.",
-    });
+    );
   };
 
   useModalDismiss(resetModal);
@@ -146,13 +137,7 @@ const Users = () => {
     <div data-legacy>
       <div className="l-container">
         <div className="users">
-          <TypeAnimation
-            className="text-animator text-animator--fast u-pt-1 u-pb-3"
-            sequence={[`Pregled korisnika`]}
-            wrapper="h1"
-            speed={10}
-            cursor={false}
-          />
+          <h1 className="u-pt-1 u-pb-3">Pregled korisnika</h1>
           <div className="users__search u-mb-1">
             <div
               className={
@@ -303,14 +288,6 @@ const Users = () => {
             }}
           ></span>
         </div>
-      )}
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
       )}
     </div>
   );

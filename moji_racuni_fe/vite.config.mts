@@ -53,6 +53,27 @@ export default defineConfig(({ mode, isPreview }) => {
       // only when needed; inlining the small ones would put them all into the CSS.
       assetsInlineLimit: (filePath) =>
         /\.woff2?$/.test(filePath) ? false : undefined,
+      rolldownOptions: {
+        output: {
+          // Libraries every page loads (React, and the UI primitives used by
+          // the header and toasts) get their own chunks: they change rarely,
+          // so the browser keeps them cached across app releases. Only list
+          // libraries the entry chunk imports; a group would pull a lazily
+          // loaded library into the initial download.
+          codeSplitting: {
+            groups: [
+              {
+                name: "react-vendor",
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: "ui-vendor",
+                test: /node_modules[\\/](@base-ui|@floating-ui|cn|sonner)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
     },
     optimizeDeps: {
       // Only imported from the PDF worker, which the dependency scanner does

@@ -1,14 +1,12 @@
 import React, { useState } from "react";
-import { TypeAnimation } from "react-type-animation";
+import { toast } from "sonner";
 import { getCompanyOrderCode } from "../utils/utils";
 import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
 import CompanyCard from "../components/CompanyCard";
 import Company from "../components/Company";
-import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
@@ -82,8 +80,6 @@ const Companies = () => {
     },
   });
 
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
-
   const { isAdmin } = useAuthUser();
   // Tipovi preduzeća su lični: ADMIN ih nema, pa nema ni pretrage i sortiranja po tipu
   const sortByOptions = isAdmin ? ["Naziv", "PIB"] : ["Naziv", "PIB", "Tip"];
@@ -116,8 +112,7 @@ const Companies = () => {
   const companies = companiesData?.results ?? [];
   const pageCount = companiesData?.pageCount ?? 0;
 
-  const showError = (text: string) =>
-    showToast({ title: "Greška", text, error: true });
+  const showError = (text: string) => toast.error(text);
 
   const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -209,10 +204,7 @@ const Companies = () => {
 
     setTypeValidation(validationObj);
     setTypeCreationOpen(false);
-    showToast({
-      title: "Uspešno",
-      text: "Tip preduzeća je uspešno kreiran.",
-    });
+    toast.success("Tip preduzeća je uspešno kreiran.");
   };
 
   const changeType = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -261,10 +253,7 @@ const Companies = () => {
     }
     setTypeValidationSecondary(validationObj);
     setTypeModalMain(true);
-    showToast({
-      title: "Uspešno",
-      text: "Tip preduzeća je uspešno promenjen.",
-    });
+    toast.success("Tip preduzeća je uspešno promenjen.");
   };
 
   const deleteCompanyType = async () => {
@@ -278,10 +267,7 @@ const Companies = () => {
       return;
     }
     setTypeModalMain(true);
-    showToast({
-      title: "Uspešno",
-      text: "Tip preduzeća je uspešno obrisan.",
-    });
+    toast.success("Tip preduzeća je uspešno obrisan.");
   };
 
   const changeCompanyType = async (id: number | null) => {
@@ -295,10 +281,7 @@ const Companies = () => {
       showError("Tip preduzeća nije promenjen, pokušajte ponovo.");
       return;
     }
-    showToast({
-      title: "Uspešno",
-      text: "Tip preduzeća uspešno promenjen.",
-    });
+    toast.success("Tip preduzeća uspešno promenjen.");
   };
 
   const changeCompanyImg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -324,10 +307,7 @@ const Companies = () => {
       return;
     }
 
-    showToast({
-      title: "Uspešno",
-      text: "Slika preduzeća uspešno promenjena.",
-    });
+    toast.success("Slika preduzeća uspešno promenjena.");
   };
 
   useModalDismiss(resetModal);
@@ -336,13 +316,7 @@ const Companies = () => {
     <div data-legacy>
       <div className="l-container">
         <div className="companies">
-          <TypeAnimation
-            className="text-animator text-animator--fast u-pt-1 u-pb-3"
-            sequence={[`Pregled preduzeća`]}
-            wrapper="h1"
-            speed={10}
-            cursor={false}
-          />
+          <h1 className="u-pt-1 u-pb-3">Pregled preduzeća</h1>
           <div className="companies__search u-mb-1">
             <div
               className={
@@ -686,14 +660,6 @@ const Companies = () => {
             }}
           ></span>
         </div>
-      )}
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
       )}
     </div>
   );

@@ -1,0 +1,107 @@
+import { z } from "zod";
+
+/** Host i putanja stranice računa na PURS-u (ista pravila proverava i BE pri uvozu). */
+const RECEIPT_HOST = "suf.purs.gov.rs";
+const RECEIPT_PATHS = ["/v/", "/v"];
+
+const isReceiptUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === RECEIPT_HOST &&
+      RECEIPT_PATHS.includes(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isBlank = (value: string) => value.trim() === "";
+
+/** Link sa QR koda fiskalnog računa (`https://suf.purs.gov.rs/v/?vl=...`). */
+export const receiptLinkSchema = z
+  .string()
+  .trim()
+  .min(1, "Polje za unos računa ne sme biti prazno!")
+  .refine(isReceiptUrl, "Uneti link nije validan!");
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .min(1, "Korisničko ime ne može biti prazno!")
+  .min(3, "Korisničko ime je previše kratko!")
+  .regex(/\p{L}/u, "Korisničko ime mora sadržati barem jedno slovo!");
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .min(1, "Email ne može biti prazan!")
+  .pipe(z.email("Email nije validan!"));
+
+/** Lozinka se ne skraćuje (razmaci su deo lozinke), ali ne sme biti prazna. */
+export const passwordSchema = z
+  .string()
+  .refine((value) => !isBlank(value), "Lozinka ne može biti prazna!");
+
+type PasswordPair = { password: string; passwordRepeat: string };
+
+const hasPasswordPair = (value: unknown): value is PasswordPair =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as PasswordPair).password === "string" &&
+  typeof (value as PasswordPair).passwordRepeat === "string";
+
+/** Ponovljena lozinka mora biti ista kao lozinka. */
+const checkPasswordRepeat = (
+  { password, passwordRepeat }: PasswordPair,
+  ctx: z.core.$RefinementCtx<PasswordPair>,
+) => {
+  let message = "";
+  if (isBlank(passwordRepeat)) {
+    message = isBlank(password)
+      ? "Lozinka ne može biti prazna!"
+      : "Morate ponoviti lozinku!";
+  } else if (password !== passwordRepeat) {
+    message = "Lozinke moraju biti iste!";
+  }
+  if (message) {
+    ctx.addIssue({ code: "custom", path: ["passwordRepeat"], message });
+  }
+};
+
+/** Provera se radi i kada druga polja forme nisu ispravna, da bi se sve greške prikazale odjednom. */
+const passwordRepeatParams = {
+  when: (payload: z.core.ParsePayload) => hasPasswordPair(payload.value),
+};
+
+export const loginSchema = z.object({
+  username: z.string().trim().min(1, "Korisničko ime ne može biti prazno!"),
+  password: passwordSchema,
+});
+
+export const registrationSchema = z
+  .object({
+    email: emailSchema,
+    username: usernameSchema,
+    password: passwordSchema,
+    passwordRepeat: z.string(),
+  })
+  .superRefine(checkPasswordRepeat, passwordRepeatParams);
+
+export const profileInfoSchema = z.object({
+  username: usernameSchema,
+  email: emailSchema,
+});
+
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Unesite trenutnu lozinku!"),
+    password: passwordSchema,
+    passwordRepeat: z.string(),
+  })
+  .superRefine(checkPasswordRepeat, passwordRepeatParams);
+
+export const receiptImportSchema = z.object({
+  url: receiptLinkSchema,
+});

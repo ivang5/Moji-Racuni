@@ -1,9 +1,8 @@
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "react-router";
-import { TypeAnimation } from "react-type-animation";
 import FormGroup from "../components/FormGroup";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
 import { dateFormatter } from "../utils/utils";
 import {
   validatePasswordUpdateForm,
@@ -11,7 +10,6 @@ import {
 } from "../utils/validators";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
-import useToast from "../hooks/useToast";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
 import useUpdateUserMutation from "../hooks/mutations/useUpdateUserMutation";
 import useUpdateUserPasswordMutation from "../hooks/mutations/useUpdateUserPasswordMutation";
@@ -53,7 +51,6 @@ const Profile = () => {
     passwordRepeat: "",
   });
   const { userId, userRole } = useAuthUser();
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
   const { data: userInfo, isLoading: userLoading } = useUserByIdQuery(userId);
   const { mutateAsync: updateUserMutation } = useUpdateUserMutation();
   const { mutateAsync: updateUserPasswordMutation } =
@@ -90,21 +87,14 @@ const Profile = () => {
         validationObj.email = fieldError(error, "email");
         setFormValid(validationObj);
       } else {
-        showToast({
-          title: "Greška",
-          text: "Informacije nisu promenjene, pokušajte ponovo.",
-          error: true,
-        });
+        toast.error("Informacije nisu promenjene, pokušajte ponovo.");
       }
       return;
     }
 
     setFormValid(validationObj);
     setModalOpen(false);
-    showToast({
-      title: "Uspešno",
-      text: "Informacije su uspešno promenjene.",
-    });
+    toast.success("Informacije su uspešno promenjene.");
   };
 
   const saveChangesPass = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -154,10 +144,7 @@ const Profile = () => {
 
     setFormValidPass(validationObj);
     setModalOpenPass(false);
-    showToast({
-      title: "Uspešno",
-      text: "Lozinka je uspešno promenjena.",
-    });
+    toast.success("Lozinka je uspešno promenjena.");
   };
 
   const resetModal = () => {
@@ -173,13 +160,7 @@ const Profile = () => {
         <>
           <div className="l-container">
             <div className="profile">
-              <TypeAnimation
-                className="text-animator text-animator--fast u-pt-1 u-pb-3"
-                sequence={[`Pregled profila`]}
-                wrapper="h1"
-                speed={10}
-                cursor={false}
-              />
+              <h1 className="u-pt-1 u-pb-3">Pregled profila</h1>
               <div className="profile__info">
                 <h5 className="profile__info-title">
                   Korisničko ime:{" "}
@@ -327,14 +308,6 @@ const Profile = () => {
             </h4>
           )}
         </>
-      )}
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
       )}
     </div>
   );

@@ -395,11 +395,12 @@ $spaceamounts: (1, 2, 3, 4, 5);
 }
 
 //* Layout
+// Zaglavlje (65px) je u toku dokumenta, pa sadržaj i dalje počinje 100px od vrha stranice
 .l-container {
-  padding: 100px 20px 0;
+  padding: 35px 20px 0;
 
   @include respond-to(wide) {
-    padding: 100px 20px 0;
+    padding: 35px 20px 0;
     max-width: 1440px;
     margin: auto;
   }

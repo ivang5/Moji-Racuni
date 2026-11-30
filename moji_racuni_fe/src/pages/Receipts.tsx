@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { TypeAnimation } from "react-type-animation";
+import { toast } from "sonner";
 import ReceiptCard from "../components/ReceiptCard";
 import {
   getTenYearsAgo,
@@ -13,8 +13,6 @@ import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
 import Receipt from "../components/Receipt";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
-import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
@@ -69,8 +67,6 @@ const Receipts = () => {
       priceTo: 9999999,
     },
   });
-
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
   const sortByOptions = ["Datum", "Prodavnica", "PIB", "Cena", "PDV"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
@@ -180,36 +176,22 @@ const Receipts = () => {
     try {
       await createReportMutation(report);
     } catch {
-      showToast({
-        title: "Greška",
-        text: "Prijava nije poslata, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("Prijava nije poslata, pokušajte ponovo.");
       return;
     }
     resetModal();
-    showToast({
-      title: "Uspešno",
-      text: "Prijava je uspešno poslata.",
-    });
+    toast.success("Prijava je uspešno poslata.");
   };
 
   const deleteReceipt = async (id: number) => {
     try {
       await deleteReceiptMutation(id);
     } catch {
-      showToast({
-        title: "Greška",
-        text: "Račun nije obrisan, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("Račun nije obrisan, pokušajte ponovo.");
       return;
     }
     resetModal();
-    showToast({
-      title: "Uspešno",
-      text: "Račun je uspešno obrisan.",
-    });
+    toast.success("Račun je uspešno obrisan.");
   };
 
   useModalDismiss(resetModal);
@@ -218,13 +200,7 @@ const Receipts = () => {
     <div data-legacy>
       <div className="l-container">
         <div className="receipts">
-          <TypeAnimation
-            className="text-animator text-animator--fast u-pt-1 u-pb-3"
-            sequence={[`Pregled računa`]}
-            wrapper="h1"
-            speed={10}
-            cursor={false}
-          />
+          <h1 className="u-pt-1 u-pb-3">Pregled računa</h1>
           <div className="receipts__search u-mb-1">
             <div
               className={
@@ -468,14 +444,6 @@ const Receipts = () => {
             }}
           ></span>
         </div>
-      )}
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
       )}
     </div>
   );
