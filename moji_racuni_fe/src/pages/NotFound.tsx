@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 const NotFound = () => {
   return (
-    <div className="not-found">
+    <div className="not-found" data-legacy>
       <h1 className="not-found__title">404</h1>
       <p className="not-found__text">
         Izvinite, stranica koju tražite ne postoji.

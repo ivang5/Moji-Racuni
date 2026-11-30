@@ -17,7 +17,7 @@ type ToastProps = {
 
 const Toast = ({ title, text, link, error = false, close }: ToastProps) => {
   return (
-    <div className="toast">
+    <div className="toast" data-legacy>
       <img
         className="toast__icon"
         src={error ? errorIcon : checkIcon}

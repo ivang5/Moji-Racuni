@@ -39,8 +39,10 @@ const FormGroup = forwardRef(
           />
           <span className="form__label-text">{text}</span>
         </label>
-        <span className={error === "" ? "d-none" : "form__error"}>{error}</span>
-        <span className={success === "" ? "d-none" : "form__success"}>
+        <span className={error === "" ? "u-d-none" : "form__error"}>
+          {error}
+        </span>
+        <span className={success === "" ? "u-d-none" : "form__success"}>
           {success}
         </span>
       </div>

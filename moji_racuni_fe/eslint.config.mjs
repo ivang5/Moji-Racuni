@@ -20,6 +20,25 @@ export default defineConfig([
     },
   },
   {
+    // shadcn komponente uz komponentu izvoze i njene cva varijante
+    files: ["src/components/ui/**/*.tsx"],
+    rules: {
+      "react-refresh/only-export-components": [
+        "error",
+        {
+          allowConstantExport: true,
+          allowCompoundComponents: true,
+          allowExportNames: [
+            "badgeVariants",
+            "buttonVariants",
+            "tabsListVariants",
+            "toggleVariants",
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["*.{js,mjs,ts,mts}"],
     languageOptions: {
       globals: globals.node,

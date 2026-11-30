@@ -54,11 +54,11 @@ const Header = () => {
   return (
     <>
       {pathname !== "/prijava" && isAuthenticated && (
-        <div>
+        <div data-legacy>
           <header className={mobileNav ? "header header--active" : "header"}>
-            <div className="nav__wrapper py-1 px-2">
+            <div className="nav__wrapper u-py-1 u-px-2">
               <nav className="nav">
-                <div className="nav__brand d-inline">
+                <div className="nav__brand u-d-inline">
                   <Link
                     className="nav__logo"
                     to="/"

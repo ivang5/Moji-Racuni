@@ -22,9 +22,11 @@ const UserCard = ({
         <h5 className="user-card__username">
           {username} (#{id})
         </h5>
-        <span className="d-block user-card__status">
+        <span className="u-d-block user-card__status">
           Status:{" "}
-          <span className={active ? "fw-bold c-green-4" : "fw-bold c-red"}>
+          <span
+            className={active ? "u-fw-bold u-c-green-4" : "u-fw-bold u-c-red"}
+          >
             {active ? "Aktivan" : "Blokiran"}
           </span>
         </span>

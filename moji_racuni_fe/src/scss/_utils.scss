@@ -1,93 +1,93 @@
 //* Display
-.d-none {
+.u-d-none {
   display: none;
 }
-.d-block {
+.u-d-block {
   display: block;
 }
-.d-inline {
+.u-d-inline {
   display: inline-block;
 }
-.d-flex {
+.u-d-flex {
   display: flex;
   justify-content: center;
 }
 
 //* Text transform
-.lowercase {
+.u-lowercase {
   text-transform: lowercase !important;
 }
-.uppercase {
+.u-uppercase {
   text-transform: uppercase !important;
 }
-.capitalize {
+.u-capitalize {
   text-transform: capitalize !important;
 }
 
 //* Font weight
-.fw-bold {
+.u-fw-bold {
   font-weight: 700 !important;
 }
-.fw-semi-bold {
+.u-fw-semi-bold {
   font-weight: 600 !important;
 }
-.fw-normal {
+.u-fw-normal {
   font-weight: 400 !important;
 }
-.fw-light {
+.u-fw-light {
   font-weight: 300 !important;
 }
 
 //* Font style
-.fs-normal {
+.u-fs-normal {
   font-style: normal !important;
 }
-.fs-italic {
+.u-fs-italic {
   font-style: italic !important;
 }
 
 //* Text color
-.c-green-1 {
+.u-c-green-1 {
   color: $c-green-1;
 }
-.c-green-2 {
+.u-c-green-2 {
   color: $c-green-2;
 }
-.c-green-3 {
+.u-c-green-3 {
   color: $c-green-3;
 }
-.c-green-4 {
+.u-c-green-4 {
   color: $c-green-4;
 }
-.c-green-5 {
+.u-c-green-5 {
   color: $c-green-5;
 }
-.c-green-6 {
+.u-c-green-6 {
   color: $c-green-6;
 }
-.c-gray {
+.u-c-gray {
   color: $c-gray-0;
 }
-.c-red {
+.u-c-red {
   color: $c-red-4;
 }
 
 //* Cursor
-.cursor-n {
+.u-cursor-n {
   cursor: none;
 }
-.cursor-p {
+.u-cursor-p {
   cursor: pointer;
 }
 
 //* Text align
-.t-center {
+.u-t-center {
   text-align: center;
 }
-.t-start {
+.u-t-start {
   text-align: start;
 }
-.t-end {
+.u-t-end {
   text-align: end;
 }
 
@@ -134,123 +134,123 @@ $screen-xl: 1440px;
 $spaceamounts: (1, 2, 3, 4, 5);
 
 @each $space in $spaceamounts {
-  .m-#{$space} {
+  .u-m-#{$space} {
     margin: #{$space * 10}px !important;
   }
-  .m-lg-#{$space} {
+  .u-m-lg-#{$space} {
     @include respond-to(desktop) {
       margin: #{$space * 20}px !important;
     }
   }
-  .mx-#{$space} {
+  .u-mx-#{$space} {
     margin-right: #{$space * 10}px !important;
     margin-left: #{$space * 10}px !important;
   }
-  .mx-lg-#{$space} {
+  .u-mx-lg-#{$space} {
     @include respond-to(desktop) {
       margin-right: #{$space * 20}px !important;
       margin-left: #{$space * 20}px !important;
     }
   }
-  .my-#{$space} {
+  .u-my-#{$space} {
     margin-top: #{$space * 10}px !important;
     margin-bottom: #{$space * 10}px !important;
   }
-  .my-lg-#{$space} {
+  .u-my-lg-#{$space} {
     @include respond-to(desktop) {
       margin-top: #{$space * 20}px !important;
       margin-bottom: #{$space * 20}px !important;
     }
   }
-  .mt-#{$space} {
+  .u-mt-#{$space} {
     margin-top: #{$space * 10}px !important;
   }
-  .mt-lg-#{$space} {
+  .u-mt-lg-#{$space} {
     @include respond-to(desktop) {
       margin-top: #{$space * 20}px !important;
     }
   }
-  .mb-#{$space} {
+  .u-mb-#{$space} {
     margin-bottom: #{$space * 10}px !important;
   }
-  .mb-lg-#{$space} {
+  .u-mb-lg-#{$space} {
     @include respond-to(desktop) {
       margin-bottom: #{$space * 20}px !important;
     }
   }
-  .mr-#{$space} {
+  .u-mr-#{$space} {
     margin-right: #{$space * 10}px !important;
   }
-  .mr-lg-#{$space} {
+  .u-mr-lg-#{$space} {
     @include respond-to(desktop) {
       margin-right: #{$space * 20}px !important;
     }
   }
-  .ml-#{$space} {
+  .u-ml-#{$space} {
     margin-left: #{$space * 10}px !important;
   }
-  .ml-lg-#{$space} {
+  .u-ml-lg-#{$space} {
     @include respond-to(desktop) {
       margin-left: #{$space * 20}px !important;
     }
   }
 
-  .p-#{$space} {
+  .u-p-#{$space} {
     padding: #{$space * 10}px !important;
   }
-  .p-lg-#{$space} {
+  .u-p-lg-#{$space} {
     @include respond-to(desktop) {
       padding: #{$space * 20}px !important;
     }
   }
-  .px-#{$space} {
+  .u-px-#{$space} {
     padding-right: #{$space * 10}px !important;
     padding-left: #{$space * 10}px !important;
   }
-  .px-lg-#{$space} {
+  .u-px-lg-#{$space} {
     @include respond-to(desktop) {
       padding-right: #{$space * 20}px !important;
       padding-left: #{$space * 20}px !important;
     }
   }
-  .py-#{$space} {
+  .u-py-#{$space} {
     padding-top: #{$space * 10}px !important;
     padding-bottom: #{$space * 10}px !important;
   }
-  .py-lg-#{$space} {
+  .u-py-lg-#{$space} {
     @include respond-to(desktop) {
       padding-top: #{$space * 20}px 0 !important;
       padding-bottom: #{$space * 20}px !important;
     }
   }
-  .pt-#{$space} {
+  .u-pt-#{$space} {
     padding-top: #{$space * 10}px !important;
   }
-  .pt-lg-#{$space} {
+  .u-pt-lg-#{$space} {
     @include respond-to(desktop) {
       padding-top: #{$space * 20}px !important;
     }
   }
-  .pb-#{$space} {
+  .u-pb-#{$space} {
     padding-bottom: #{$space * 10}px !important;
   }
-  .pb-lg-#{$space} {
+  .u-pb-lg-#{$space} {
     @include respond-to(desktop) {
       padding-bottom: #{$space * 20}px !important;
     }
   }
-  .pr-#{$space} {
+  .u-pr-#{$space} {
     padding-right: #{$space * 10}px !important;
   }
-  .pr-lg-#{$space} {
+  .u-pr-lg-#{$space} {
     @include respond-to(desktop) {
       padding-right: #{$space * 20}px !important;
     }
   }
-  .pl-#{$space} {
+  .u-pl-#{$space} {
     padding-left: #{$space * 10}px !important;
   }
-  .pl-lg-#{$space} {
+  .u-pl-lg-#{$space} {
     @include respond-to(desktop) {
       padding-left: #{$space * 20}px !important;
     }
@@ -355,7 +355,7 @@ $spaceamounts: (1, 2, 3, 4, 5);
 }
 
 //* Font size
-.fs-1 {
+.u-fs-1 {
   font-size: 32px !important;
 
   @include respond-to(tablet) {
@@ -366,7 +366,7 @@ $spaceamounts: (1, 2, 3, 4, 5);
     font-size: 42px !important;
   }
 }
-.fs-2 {
+.u-fs-2 {
   font-size: 28px !important;
 
   @include respond-to(tablet) {
@@ -377,20 +377,20 @@ $spaceamounts: (1, 2, 3, 4, 5);
     font-size: 36px !important;
   }
 }
-.fs-3 {
+.u-fs-3 {
   font-size: 24px !important;
 
   @include respond-to(laptop) {
     font-size: 32px !important;
   }
 }
-.fs-4 {
+.u-fs-4 {
   font-size: 20px !important;
 }
-.fs-5 {
+.u-fs-5 {
   font-size: 16px !important;
 }
-.fs-6 {
+.u-fs-6 {
   font-size: 14px !important;
 }
 

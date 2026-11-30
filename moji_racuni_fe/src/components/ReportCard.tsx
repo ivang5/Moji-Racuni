@@ -47,11 +47,13 @@ const ReportCard = ({
         <span className="report-card__date">{dateTimeFormatter(date)}</span>
         <h5 className="report-card__receipt">Prijava #{id}</h5>
         <h6>Račun #{receipt}</h6>
-        <span className={closed ? "c-red d-block" : "c-green-4 d-block"}>
+        <span
+          className={closed ? "u-c-red u-d-block" : "u-c-green-4 u-d-block"}
+        >
           {closed ? "Zatvorena" : "Otvorena"}
         </span>
         {userRole === "ADMIN" && (
-          <span className="d-block report-card__user">
+          <span className="u-d-block report-card__user">
             Prijavio: {username}
           </span>
         )}

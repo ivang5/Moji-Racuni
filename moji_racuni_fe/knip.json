@@ -1,5 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["src/types/openapi.gen.ts"]
+  "ignore": ["src/types/openapi.gen.ts"],
+  "ignoreFiles": ["src/lib/utils.ts"],
+  "ignoreIssues": {
+    "src/components/ui/**": ["exports", "types"]
+  }
 }

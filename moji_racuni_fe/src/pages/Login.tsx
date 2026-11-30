@@ -143,7 +143,10 @@ const Login = () => {
 
   return (
     <>
-      <div className={registration ? "logreg logreg--registration" : "logreg"}>
+      <div
+        className={registration ? "logreg logreg--registration" : "logreg"}
+        data-legacy
+      >
         <div
           className={
             registration
@@ -152,7 +155,7 @@ const Login = () => {
           }
         >
           <div className="logreg__aside-content">
-            <h2 className="logreg__aside-title capitalize">Nemate nalog?</h2>
+            <h2 className="logreg__aside-title u-capitalize">Nemate nalog?</h2>
             <p className="logreg__aside-text">
               Ako još niste kreirali nalog, registrujte se.
             </p>
@@ -187,12 +190,12 @@ const Login = () => {
             }
           >
             <div>
-              <h1 className="logreg__form-title capitalize">
+              <h1 className="logreg__form-title u-capitalize">
                 Prijavite se na svoj nalog
               </h1>
               <span className="logreg__form-title-line"></span>
             </div>
-            <form className="form pt-3" onSubmit={initiateLogin}>
+            <form className="form u-pt-3" onSubmit={initiateLogin}>
               <FormGroup
                 name="username"
                 text="Korisničko ime"
@@ -208,8 +211,8 @@ const Login = () => {
               <span
                 className={
                   loginValid.server === ""
-                    ? "d-none"
-                    : "form__error form__error--lg t-center"
+                    ? "u-d-none"
+                    : "form__error form__error--lg u-t-center"
                 }
               >
                 {loginValid.server}
@@ -227,7 +230,9 @@ const Login = () => {
             }
           >
             <div>
-              <h1 className="logreg__form-title capitalize">Kreirajte nalog</h1>
+              <h1 className="logreg__form-title u-capitalize">
+                Kreirajte nalog
+              </h1>
               <span className="logreg__form-title-line"></span>
             </div>
             <form className="form" onSubmit={initiateRegistration}>
@@ -260,8 +265,8 @@ const Login = () => {
               <span
                 className={
                   registrationValid.server === ""
-                    ? "d-none"
-                    : "form__error form__error--lg t-center"
+                    ? "u-d-none"
+                    : "form__error form__error--lg u-t-center"
                 }
               >
                 {registrationValid.server}
@@ -280,7 +285,7 @@ const Login = () => {
           }
         >
           <div className="logreg__aside-content">
-            <h2 className="logreg__aside-title capitalize">Imate nalog?</h2>
+            <h2 className="logreg__aside-title u-capitalize">Imate nalog?</h2>
             <p className="logreg__aside-text">
               Ako ste već registorovani, samo se prijavite. Dobrodošli nazad!
             </p>

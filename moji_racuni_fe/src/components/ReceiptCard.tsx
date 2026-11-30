@@ -36,7 +36,7 @@ const ReceiptCard = ({
         <h6 className="receipt-card__id">Račun #{id}</h6>
         <h5 className="receipt-card__unit">{unitName}</h5>
         <span className="receipt-card__tin">{companyTin}</span>
-        <div className="receipt-card__items-count mt-2">
+        <div className="receipt-card__items-count u-mt-2">
           Broj stavki: {itemsCount}
         </div>
       </div>

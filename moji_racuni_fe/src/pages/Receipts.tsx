@@ -215,17 +215,17 @@ const Receipts = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div>
+    <div data-legacy>
       <div className="l-container">
         <div className="receipts">
           <TypeAnimation
-            className="text-animator text-animator--fast pt-1 pb-3"
+            className="text-animator text-animator--fast u-pt-1 u-pb-3"
             sequence={[`Pregled računa`]}
             wrapper="h1"
             speed={10}
             cursor={false}
           />
-          <div className="receipts__search mb-1">
+          <div className="receipts__search u-mb-1">
             <div
               className={
                 searchOpen
@@ -234,7 +234,7 @@ const Receipts = () => {
               }
             >
               <h2
-                className="receipts__search-title pb-2"
+                className="receipts__search-title u-pb-2"
                 onClick={() => setSearchOpen(!searchOpen)}
               >
                 Pretraga <i className="arrow arrow--down"></i>
@@ -296,7 +296,7 @@ const Receipts = () => {
                   </div>
                 </div>
                 <button
-                  className="btn btn-primary btn-round mb-2"
+                  className="btn btn-primary btn-round u-mb-2"
                   type="submit"
                 >
                   Pretraži
@@ -304,7 +304,7 @@ const Receipts = () => {
               </form>
             </div>
           </div>
-          <div className="receipts__sort mb-3">
+          <div className="receipts__sort u-mb-3">
             <h4 className="receipts__sort-title">Sortiraj po: </h4>
             <div className="receipts__sort-wrapper">
               <Dropdown
@@ -398,7 +398,7 @@ const Receipts = () => {
                             <span
                               className={
                                 reportValidation === ""
-                                  ? "d-none"
+                                  ? "u-d-none"
                                   : "form__error report__form-error"
                               }
                             >

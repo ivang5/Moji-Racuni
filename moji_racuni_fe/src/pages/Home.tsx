@@ -137,9 +137,9 @@ const Home = () => {
 
   return (
     <>
-      <div className="l-container">
+      <div className="l-container" data-legacy>
         <TypeAnimation
-          className="text-animator py-1"
+          className="text-animator u-py-1"
           sequence={[`${capitalize(username || "")}, dobrodošli nazad!`]}
           wrapper="h1"
           speed={20}
@@ -147,7 +147,7 @@ const Home = () => {
         />
         {userRole === "REGULAR" && (
           <>
-            <h2 className="pt-4 pt-lg-4">
+            <h2 className="u-pt-4 u-pt-lg-4">
               Dodajte račun{" "}
               <div className="info">
                 <img className="info__icon" src={InfoIcon} alt="info" />
@@ -166,7 +166,7 @@ const Home = () => {
                 </div>
               </div>
             </h2>
-            <form className="form form--simple pb-2" onSubmit={addReceipt}>
+            <form className="form form--simple u-pb-2" onSubmit={addReceipt}>
               <FormGroup
                 ref={receiptInputRef}
                 name="receiptLink"
@@ -197,14 +197,14 @@ const Home = () => {
           />
         ) : (
           <>
-            <h2 className="mt-4">Statistika</h2>
-            <div className="stat-panel-empty mb-4">
+            <h2 className="u-mt-4">Statistika</h2>
+            <div className="stat-panel-empty u-mb-4">
               <Spinner />
             </div>
           </>
         )}
         {userRole === "REGULAR" ? (
-          <div className="pb-4 pt-2">
+          <div className="u-pb-4 u-pt-2">
             <h2>Poslednji račun</h2>
             {receiptLoading ? (
               <div className="receipt-empty">
@@ -216,7 +216,7 @@ const Home = () => {
                   <Receipt receipt={lastReceipt} fullWidth={true} />
                 ) : (
                   <div className="receipt-empty">
-                    <h3 className="pb-2">Nije pronađen nijedan račun...</h3>
+                    <h3 className="u-pb-2">Nije pronađen nijedan račun...</h3>
                     <p>
                       Dodajte barem jedan račun da bi se prikazao u ovoj
                       sekciji.
@@ -227,7 +227,7 @@ const Home = () => {
             )}
           </div>
         ) : (
-          <div className="pb-4 pt-2">
+          <div className="u-pb-4 u-pt-2">
             <h2>Poslednja prijava</h2>
             {reportLoading ? (
               <div className="receipt-empty">
@@ -239,7 +239,9 @@ const Home = () => {
                   <Report reportInfo={lastReport} hasLink={true} />
                 ) : (
                   <div className="receipt-empty">
-                    <h3 className="pb-2">Nije pronađena nijedna prijava...</h3>
+                    <h3 className="u-pb-2">
+                      Nije pronađena nijedna prijava...
+                    </h3>
                     <p>
                       Kada bude postojala barem jedna prijava biće prikazana
                       ovde.
