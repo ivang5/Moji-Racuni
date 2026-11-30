@@ -4,7 +4,8 @@
   overflow-y: auto;
   display: flex;
   justify-content: center;
-  z-index: 10;
+  // Iznad zaglavlja (z-index 40), kao i dijalozi novog UI-ja (z-index 50)
+  z-index: 50;
   background-color: rgba($color: $c-dark-3, $alpha: 0.9);
 
   &__content {

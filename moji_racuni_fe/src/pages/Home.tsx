@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { toast } from "sonner";
 import Receipt from "../components/Receipt";
 import Spinner from "../components/Spinner";
 import StatPanel from "../components/StatPanel";
@@ -7,12 +8,9 @@ import {
   getPercentageChange,
   getTimeSpanRange,
 } from "../utils/utils";
-import { TypeAnimation } from "react-type-animation";
 import FormGroup from "../components/FormGroup";
 import InfoIcon from "../icons/info-icon.png";
-import Toast from "../components/Toast";
 import Report from "../components/Report";
-import useToast from "../hooks/useToast";
 import { validateReceiptLink } from "../utils/validators";
 import useAuthUser from "../hooks/useAuthUser";
 import useStatsSummaryQuery from "../hooks/queries/useStatsSummaryQuery";
@@ -79,7 +77,6 @@ const Home = () => {
   const [receiptLinkValid, setReceiptLinkValid] = useState("");
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const { userRole, username } = useAuthUser();
-  const { toast, toastOpen, showToast, closeToast } = useToast(10000);
   // Jedan zahtev po periodu (trenutni i prethodni, paralelno)
   const statsQuery = useStatsSummaryQuery(getTimeSpanRange(timeSpan));
   // Za "Sve" nema prethodnog perioda, pa ni procentualne promene
@@ -125,10 +122,7 @@ const Home = () => {
       return;
     }
 
-    showToast({
-      title: "Uspešno",
-      text: "Račun je uspešno dodat.",
-    });
+    toast.success("Račun je uspešno dodat.");
 
     if (receiptInputRef.current) {
       receiptInputRef.current.value = "";
@@ -136,127 +130,112 @@ const Home = () => {
   };
 
   return (
-    <>
-      <div className="l-container" data-legacy>
-        <TypeAnimation
-          className="text-animator u-py-1"
-          sequence={[`${capitalize(username || "")}, dobrodošli nazad!`]}
-          wrapper="h1"
-          speed={20}
-          cursor={false}
-        />
-        {userRole === "REGULAR" && (
-          <>
-            <h2 className="u-pt-4 u-pt-lg-4">
-              Dodajte račun{" "}
-              <div className="info">
-                <img className="info__icon" src={InfoIcon} alt="info" />
-                <div className="info__body">
-                  <ul className="info__list">
-                    <li>
-                      Za dodavanje novog računa unesite link koji dobijete
-                      skeniranjem QR koda sa fiskalnog računa.
-                    </li>
-                    <br />
-                    <li>
-                      Ukoliko unesete validan link, a dobijete grešku, izdavalac
-                      računa verovatno još uvek nije uneo račun u sistem.
-                    </li>
-                  </ul>
-                </div>
+    <div className="l-container" data-legacy>
+      <h1 className="u-py-1">{capitalize(username)}, dobrodošli nazad!</h1>
+      {userRole === "REGULAR" && (
+        <>
+          <h2 className="u-pt-4 u-pt-lg-4">
+            Dodajte račun{" "}
+            <div className="info">
+              <img className="info__icon" src={InfoIcon} alt="info" />
+              <div className="info__body">
+                <ul className="info__list">
+                  <li>
+                    Za dodavanje novog računa unesite link koji dobijete
+                    skeniranjem QR koda sa fiskalnog računa.
+                  </li>
+                  <br />
+                  <li>
+                    Ukoliko unesete validan link, a dobijete grešku, izdavalac
+                    računa verovatno još uvek nije uneo račun u sistem.
+                  </li>
+                </ul>
               </div>
-            </h2>
-            <form className="form form--simple u-pb-2" onSubmit={addReceipt}>
-              <FormGroup
-                ref={receiptInputRef}
-                name="receiptLink"
-                text="Link fiskalnog računa"
-                type="text"
-                error={receiptLinkValid}
-                success=""
-              />
-              {!addingReceipt ? (
-                <button className="btn btn-primary btn-round" type="submit">
-                  Dodaj račun
-                </button>
-              ) : (
-                <div className="btn btn-primary btn-round btn-spinner">
-                  <Spinner small />
-                </div>
-              )}
-            </form>
-          </>
-        )}
-        {stats ? (
-          <StatPanel
-            stats={stats}
-            timeSpan={timeSpan}
-            setTimeSpan={setTimeSpan}
-            percentageChanges={percentageChanges}
-            statsLoading={statsLoading}
-          />
-        ) : (
-          <>
-            <h2 className="u-mt-4">Statistika</h2>
-            <div className="stat-panel-empty u-mb-4">
+            </div>
+          </h2>
+          <form className="form form--simple u-pb-2" onSubmit={addReceipt}>
+            <FormGroup
+              ref={receiptInputRef}
+              name="receiptLink"
+              text="Link fiskalnog računa"
+              type="text"
+              error={receiptLinkValid}
+              success=""
+            />
+            {!addingReceipt ? (
+              <button className="btn btn-primary btn-round" type="submit">
+                Dodaj račun
+              </button>
+            ) : (
+              <div className="btn btn-primary btn-round btn-spinner">
+                <Spinner small />
+              </div>
+            )}
+          </form>
+        </>
+      )}
+      {stats ? (
+        <StatPanel
+          stats={stats}
+          timeSpan={timeSpan}
+          setTimeSpan={setTimeSpan}
+          percentageChanges={percentageChanges}
+          statsLoading={statsLoading}
+        />
+      ) : (
+        <>
+          <h2 className="u-mt-4">Statistika</h2>
+          <div className="stat-panel-empty u-mb-4">
+            <Spinner />
+          </div>
+        </>
+      )}
+      {userRole === "REGULAR" ? (
+        <div className="u-pb-4 u-pt-2">
+          <h2>Poslednji račun</h2>
+          {receiptLoading ? (
+            <div className="receipt-empty">
               <Spinner />
             </div>
-          </>
-        )}
-        {userRole === "REGULAR" ? (
-          <div className="u-pb-4 u-pt-2">
-            <h2>Poslednji račun</h2>
-            {receiptLoading ? (
-              <div className="receipt-empty">
-                <Spinner />
-              </div>
-            ) : (
-              <>
-                {lastReceipt ? (
-                  <Receipt receipt={lastReceipt} fullWidth={true} />
-                ) : (
-                  <div className="receipt-empty">
-                    <h3 className="u-pb-2">Nije pronađen nijedan račun...</h3>
-                    <p>
-                      Dodajte barem jedan račun da bi se prikazao u ovoj
-                      sekciji.
-                    </p>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="u-pb-4 u-pt-2">
-            <h2>Poslednja prijava</h2>
-            {reportLoading ? (
-              <div className="receipt-empty">
-                <Spinner />
-              </div>
-            ) : (
-              <>
-                {lastReport ? (
-                  <Report reportInfo={lastReport} hasLink={true} />
-                ) : (
-                  <div className="receipt-empty">
-                    <h3 className="u-pb-2">
-                      Nije pronađena nijedna prijava...
-                    </h3>
-                    <p>
-                      Kada bude postojala barem jedna prijava biće prikazana
-                      ovde.
-                    </p>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </div>
-      {toastOpen && (
-        <Toast title={toast.title} text={toast.text} close={closeToast} />
+          ) : (
+            <>
+              {lastReceipt ? (
+                <Receipt receipt={lastReceipt} fullWidth={true} />
+              ) : (
+                <div className="receipt-empty">
+                  <h3 className="u-pb-2">Nije pronađen nijedan račun...</h3>
+                  <p>
+                    Dodajte barem jedan račun da bi se prikazao u ovoj sekciji.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="u-pb-4 u-pt-2">
+          <h2>Poslednja prijava</h2>
+          {reportLoading ? (
+            <div className="receipt-empty">
+              <Spinner />
+            </div>
+          ) : (
+            <>
+              {lastReport ? (
+                <Report reportInfo={lastReport} hasLink={true} />
+              ) : (
+                <div className="receipt-empty">
+                  <h3 className="u-pb-2">Nije pronađena nijedna prijava...</h3>
+                  <p>
+                    Kada bude postojala barem jedna prijava biće prikazana ovde.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
-    </>
+    </div>
   );
 };
 

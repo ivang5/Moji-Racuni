@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { TypeAnimation } from "react-type-animation";
+import { toast } from "sonner";
 import {
   getTenYearsAgo,
   dateBEFormatter,
@@ -11,10 +11,8 @@ import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
 import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
-import Toast from "../components/Toast";
 import ReportCard from "../components/ReportCard";
 import Report from "../components/Report";
-import useToast from "../hooks/useToast";
 import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
@@ -68,8 +66,6 @@ const Reports = () => {
       request: "%",
     },
   });
-
-  const { toast, toastOpen, showToast, closeToast } = useToast(7000);
 
   const sortByOptions = ["Datum", "Status"];
   const sortTypeOptions = ["Rastuće", "Opadajuće"];
@@ -193,36 +189,22 @@ const Reports = () => {
     try {
       await respondToReportMutation({ id: currentReport.id, input: report });
     } catch {
-      showToast({
-        title: "Greška",
-        text: "Odgovor nije poslat, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("Odgovor nije poslat, pokušajte ponovo.");
       return;
     }
     resetModal();
-    showToast({
-      title: "Uspešno",
-      text: "Odgovor na prijavu je uspešno poslat.",
-    });
+    toast.success("Odgovor na prijavu je uspešno poslat.");
   };
 
   const deleteReport = async (id: number) => {
     try {
       await deleteReportMutation(id);
     } catch {
-      showToast({
-        title: "Greška",
-        text: "Prijava nije obrisana, pokušajte ponovo.",
-        error: true,
-      });
+      toast.error("Prijava nije obrisana, pokušajte ponovo.");
       return;
     }
     resetModal();
-    showToast({
-      title: "Uspešno",
-      text: "Prijava je uspešno obrisana.",
-    });
+    toast.success("Prijava je uspešno obrisana.");
   };
 
   useModalDismiss(resetModal);
@@ -231,13 +213,7 @@ const Reports = () => {
     <div data-legacy>
       <div className="l-container">
         <div className="reports">
-          <TypeAnimation
-            className="text-animator text-animator--fast u-pt-1 u-pb-3"
-            sequence={[`Pregled prijava`]}
-            wrapper="h1"
-            speed={10}
-            cursor={false}
-          />
+          <h1 className="u-pt-1 u-pb-3">Pregled prijava</h1>
           <div className="reports__search u-mb-1">
             <div
               className={
@@ -493,14 +469,6 @@ const Reports = () => {
             }}
           ></span>
         </div>
-      )}
-      {toastOpen && (
-        <Toast
-          title={toast.title}
-          text={toast.text}
-          error={toast.error}
-          close={closeToast}
-        />
       )}
     </div>
   );

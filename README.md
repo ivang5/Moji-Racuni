@@ -62,7 +62,7 @@ npm run type-check   # TypeScript
 npm run lint         # ESLint
 npm test             # Vitest (jednom; npm run test:watch za watch režim)
 npm run build        # produkcioni build u dist/ (npm run preview ga servira na portu 3000)
-npm run format       # Prettier
+npm run format       # Prettier (sortira i Tailwind klase)
 npm run knip         # nekorišćeni fajlovi, export-i i zavisnosti
 npm run gen:api      # TypeScript tipovi API-ja iz ../moji_racuni_be/openapi.yaml
 ```
