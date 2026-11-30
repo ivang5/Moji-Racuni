@@ -333,17 +333,17 @@ const Companies = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div>
+    <div data-legacy>
       <div className="l-container">
         <div className="companies">
           <TypeAnimation
-            className="text-animator text-animator--fast pt-1 pb-3"
+            className="text-animator text-animator--fast u-pt-1 u-pb-3"
             sequence={[`Pregled preduzeća`]}
             wrapper="h1"
             speed={10}
             cursor={false}
           />
-          <div className="companies__search mb-1">
+          <div className="companies__search u-mb-1">
             <div
               className={
                 searchOpen
@@ -352,7 +352,7 @@ const Companies = () => {
               }
             >
               <h2
-                className="companies__search-title pb-2"
+                className="companies__search-title u-pb-2"
                 onClick={() => setSearchOpen(!searchOpen)}
               >
                 Pretraga <i className="arrow arrow--down"></i>
@@ -379,7 +379,7 @@ const Companies = () => {
                   )}
                 </div>
                 <button
-                  className="btn btn-primary btn-round mb-2"
+                  className="btn btn-primary btn-round u-mb-2"
                   type="submit"
                 >
                   Pretraži
@@ -387,7 +387,7 @@ const Companies = () => {
               </form>
             </div>
           </div>
-          <div className="companies__sort mb-2">
+          <div className="companies__sort u-mb-2">
             <h4 className="companies__sort-title">Sortiraj po: </h4>
             <div className="companies__sort-wrapper">
               <Dropdown
@@ -405,7 +405,7 @@ const Companies = () => {
             </div>
           </div>
           <button
-            className="btn btn-primary btn-round mb-2"
+            className="btn btn-primary btn-round u-mb-2"
             onClick={() => {
               setModalOpenType(true);
               document.body.style.overflowY = "hidden";
@@ -482,7 +482,7 @@ const Companies = () => {
             {typeModalMain ? (
               <div className="company-type">
                 <div className="company-type__overview">
-                  <h3 className="t-center">Pregled tipova preduzeća</h3>
+                  <h3 className="u-t-center">Pregled tipova preduzeća</h3>
                   {companyTypes.length > 0 ? (
                     <div className="company-type__tag-wrapper">
                       {companyTypes.map((type) => (
@@ -499,7 +499,7 @@ const Companies = () => {
                       ))}
                     </div>
                   ) : (
-                    <p className="company-type__empty t-center">
+                    <p className="company-type__empty u-t-center">
                       Trenutno ne postoji nijedan tip preduzeća.
                     </p>
                   )}
@@ -537,7 +537,7 @@ const Companies = () => {
                         <span
                           className={
                             typeValidation.description === ""
-                              ? "d-none"
+                              ? "u-d-none"
                               : "form__error company-type__form-error"
                           }
                         >
@@ -611,7 +611,7 @@ const Companies = () => {
                         <span
                           className={
                             typeValidationSecondary.description === ""
-                              ? "d-none"
+                              ? "u-d-none"
                               : "form__error company-type__form-error"
                           }
                         >

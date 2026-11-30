@@ -25,7 +25,7 @@ const StatPanel = ({
   const topValuableItem = stats.topItem;
 
   return (
-    <div className="stat-panel py-4 py-lg-3">
+    <div className="stat-panel u-py-4 u-py-lg-3">
       <div className="stat-panel__header">
         <div className="stat-panel__header-main">
           <h2>Statistika</h2>
@@ -33,8 +33,8 @@ const StatPanel = ({
             <span
               className={
                 timeSpan === "month"
-                  ? "stat-panel__header-info-item stat-panel__header-info-item--active fs-6 fw-semi-bold"
-                  : "stat-panel__header-info-item fs-6 fw-semi-bold"
+                  ? "stat-panel__header-info-item stat-panel__header-info-item--active u-fs-6 u-fw-semi-bold"
+                  : "stat-panel__header-info-item u-fs-6 u-fw-semi-bold"
               }
               onClick={() => setTimeSpan("month")}
             >
@@ -43,8 +43,8 @@ const StatPanel = ({
             <span
               className={
                 timeSpan === "year"
-                  ? "stat-panel__header-info-item stat-panel__header-info-item--active fs-6 fw-semi-bold"
-                  : "stat-panel__header-info-item fs-6 fw-semi-bold"
+                  ? "stat-panel__header-info-item stat-panel__header-info-item--active u-fs-6 u-fw-semi-bold"
+                  : "stat-panel__header-info-item u-fs-6 u-fw-semi-bold"
               }
               onClick={() => setTimeSpan("year")}
             >
@@ -53,8 +53,8 @@ const StatPanel = ({
             <span
               className={
                 timeSpan === "all"
-                  ? "stat-panel__header-info-item stat-panel__header-info-item--active fs-6 fw-semi-bold"
-                  : "stat-panel__header-info-item fs-6 fw-semi-bold"
+                  ? "stat-panel__header-info-item stat-panel__header-info-item--active u-fs-6 u-fw-semi-bold"
+                  : "stat-panel__header-info-item u-fs-6 u-fw-semi-bold"
               }
               onClick={() => setTimeSpan("all")}
             >
@@ -75,10 +75,10 @@ const StatPanel = ({
           {stats.totalSpent ? (
             <div className="stat-panel__body">
               <div className="stat-panel__item stat-panel__item--one">
-                <h6 className="stat-panel__item-title c-gray">
+                <h6 className="stat-panel__item-title u-c-gray">
                   Ukupno potrošeno
                 </h6>
-                <span className="stat-panel__item-val fs-2 fw-bold">
+                <span className="stat-panel__item-val u-fs-2 u-fw-bold">
                   {formatPrice(stats.totalSpent)} RSD
                 </span>
                 {timeSpan !== "all" &&
@@ -108,10 +108,10 @@ const StatPanel = ({
                   )}
               </div>
               <div className="stat-panel__item stat-panel__item--two">
-                <h6 className="stat-panel__item-title c-gray">
+                <h6 className="stat-panel__item-title u-c-gray">
                   Broj posećenih prodavnica
                 </h6>
-                <span className="stat-panel__item-val fs-2 fw-bold">
+                <span className="stat-panel__item-val u-fs-2 u-fw-bold">
                   {stats.unitCount}
                 </span>
                 {timeSpan !== "all" &&
@@ -139,7 +139,7 @@ const StatPanel = ({
                   )}
               </div>
               <div className="stat-panel__item stat-panel__item--three">
-                <h6 className="stat-panel__item-title c-gray">
+                <h6 className="stat-panel__item-title u-c-gray">
                   Najposećenije preduzeće
                 </h6>
                 <h3 className="stat-panel__item-val">
@@ -147,10 +147,10 @@ const StatPanel = ({
                 </h3>
                 <div className="stat-panel__item-wrapper">
                   <div>
-                    <span className="stat-panel__item-val fs-3 fw-bold">
+                    <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                       {topVisitedCompany?.receiptCount ?? 0}
                     </span>
-                    <h6 className="stat-panel__item-title c-gray">Računa</h6>
+                    <h6 className="stat-panel__item-title u-c-gray">Računa</h6>
                     {timeSpan !== "all" &&
                       percentageChanges.mostVisitedCompanyReceiptCount !==
                         null &&
@@ -182,10 +182,12 @@ const StatPanel = ({
                       )}
                   </div>
                   <div>
-                    <span className="stat-panel__item-val fs-3 fw-bold">
+                    <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                       {formatPrice(topVisitedCompany?.priceSum ?? 0)} RSD
                     </span>
-                    <h6 className="stat-panel__item-title c-gray">Potrošeno</h6>
+                    <h6 className="stat-panel__item-title u-c-gray">
+                      Potrošeno
+                    </h6>
                     {timeSpan !== "all" &&
                       percentageChanges.mostVisitedCompanyPriceSum !== null &&
                       percentageChanges.mostVisitedCompanyPriceSum !== 0 && (
@@ -215,13 +217,13 @@ const StatPanel = ({
                 </div>
               </div>
               <div className="stat-panel__item stat-panel__item--four">
-                <h6 className="stat-panel__item-title c-gray">
+                <h6 className="stat-panel__item-title u-c-gray">
                   Najskuplji proizvod
                 </h6>
                 <h3 className="stat-panel__item-val">
                   {topValuableItem?.name}
                 </h3>
-                <span className="stat-panel__item-val fs-2 fw-bold">
+                <span className="stat-panel__item-val u-fs-2 u-fw-bold">
                   {formatPrice(topValuableItem?.price ?? 0)} RSD
                 </span>
                 {timeSpan !== "all" &&
@@ -253,7 +255,7 @@ const StatPanel = ({
             </div>
           ) : (
             <div className="stat-panel-empty">
-              <h3 className="pb-2">Nedovoljno podataka za statistiku...</h3>
+              <h3 className="u-pb-2">Nedovoljno podataka za statistiku...</h3>
               <p>Dodajte još računa da bi statistika mogla da se prikaže.</p>
             </div>
           )}

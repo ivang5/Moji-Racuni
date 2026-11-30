@@ -247,7 +247,7 @@ const Chart = ({
                       <br />
                     </>
                   )}
-                  <div className={keys[0] === "price" ? "pt-1" : ""}>
+                  <div className={keys[0] === "price" ? "u-pt-1" : ""}>
                     {keys[0] === "spent" || keys[0] === "price"
                       ? `${formatPrice(value)} RSD`
                       : value}

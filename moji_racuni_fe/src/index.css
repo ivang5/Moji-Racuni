@@ -1,0 +1,146 @@
+/*
+ * Redosled kaskadnih slojeva. Stari SCSS (src/scss/bundle.scss, zajedno sa CSS-om
+ * react-datepicker-a) i CSS react-dropdown-a (uvozi se ispod) su u sloju "legacy":
+ * iznad Tailwind preflight-a (base) i ispod utility klasa, pa Tailwind klase imaju
+ * prednost nad starim stilovima. Kako stari ekrani (koren sa atributom data-legacy)
+ * zadržavaju izgled bez preflight-a, objašnjeno je u src/scss/_legacy-scope.scss.
+ * Isti redosled je naveden i na vrhu src/scss/bundle.scss, jer redosled određuje
+ * prvi stylesheet u kome se slojevi pojave.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Fontovi su lokalni (aplikacija radi i u LAN-u bez interneta); iste težine kao ranije sa Google Fonts-a */
+@import "@fontsource/poppins/400.css";
+@import "@fontsource/poppins/400-italic.css";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/500-italic.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/600-italic.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource/poppins/700-italic.css";
+@import "@fontsource/source-sans-pro/300.css";
+@import "@fontsource/source-sans-pro/300-italic.css";
+@import "@fontsource/source-sans-pro/400.css";
+@import "@fontsource/source-sans-pro/400-italic.css";
+@import "@fontsource/source-sans-pro/600.css";
+@import "@fontsource/source-sans-pro/600-italic.css";
+@import "@fontsource/source-sans-pro/700.css";
+@import "@fontsource/source-sans-pro/700-italic.css";
+
+/* package.json paketa izvozi samo "./style.css", pa ga Sass ne može da uveze bez ekstenzije */
+@import "react-dropdown/style.css" layer(legacy);
+
+/*
+ * Tamna tema ne postoji. Bez ove varijante bi `dark:` klase shadcn komponenti
+ * reagovale na tamnu temu operativnog sistema (prefers-color-scheme), a boje ispod ne.
+ */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Source Sans Pro", sans-serif;
+  --font-heading: "Poppins", sans-serif;
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Brend paleta (imena u zagradi su promenljive iz src/scss/_vars.scss).
+ * Kontrast teksta je bar 4.5:1 (WCAG AA): beli tekst na --primary 5.1:1,
+ * --primary kao tekst na --background 4.7:1, --destructive na beloj 6.2:1.
+ */
+:root {
+  --radius: 0.625rem;
+  --background: #f6f6f6; /* $c-white-2 */
+  --foreground: #101210; /* $c-dark-4 */
+  --card: #ffffff; /* $c-white-1 */
+  --card-foreground: #101210;
+  --popover: #ffffff;
+  --popover-foreground: #101210;
+  /* Tamnija nijansa brend zelene ($c-green-5 / $c-green-6) zbog kontrasta sa belim tekstom */
+  --primary: #087f3c;
+  --primary-foreground: #ffffff;
+  --secondary: #e5ebe5; /* $c-white-3 */
+  --secondary-foreground: #101210;
+  --muted: #e5ebe5; /* $c-white-3 */
+  --muted-foreground: #565656; /* $c-gray-1 */
+  --accent: #e5ebe5; /* $c-white-3 */
+  --accent-foreground: #101210;
+  /* Tamnija nijansa $c-red-2; prolazi AA i kao tekst na svetloj crvenoj podlozi */
+  --destructive: #b42e2e;
+  --warning: #f0ad4e; /* $c-yellow-3 */
+  --warning-foreground: #101210;
+  --border: #cddbcd; /* $c-white-4 */
+  --input: #c1cec1; /* $c-white-5 */
+  --ring: #23c363; /* $c-green-3 */
+  --chart-1: #23c363; /* $c-green-3 */
+  --chart-2: #006c31; /* $c-green-6 */
+  --chart-3: #f0ad4e; /* $c-yellow-3 */
+  --chart-4: #80b1d3;
+  --chart-5: #fb8072;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #101210;
+  --sidebar-primary: #087f3c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e5ebe5;
+  --sidebar-accent-foreground: #101210;
+  --sidebar-border: #cddbcd;
+  --sidebar-ring: #23c363;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}

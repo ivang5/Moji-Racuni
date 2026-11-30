@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath, URL } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
@@ -29,6 +30,7 @@ export default defineConfig(({ mode, isPreview }) => {
           /\/src\/components\/(RenderPDF|Review)\.tsx$/,
         ],
       }),
+      tailwindcss(),
     ],
     resolve: {
       alias: {
@@ -47,6 +49,10 @@ export default defineConfig(({ mode, isPreview }) => {
     },
     build: {
       sourcemap: env.GENERATE_SOURCEMAP === "true",
+      // Fonts are split into unicode-range subsets that the browser downloads
+      // only when needed; inlining the small ones would put them all into the CSS.
+      assetsInlineLimit: (filePath) =>
+        /\.woff2?$/.test(filePath) ? false : undefined,
     },
     optimizeDeps: {
       // Only imported from the PDF worker, which the dependency scanner does

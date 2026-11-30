@@ -143,17 +143,17 @@ const Users = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div>
+    <div data-legacy>
       <div className="l-container">
         <div className="users">
           <TypeAnimation
-            className="text-animator text-animator--fast pt-1 pb-3"
+            className="text-animator text-animator--fast u-pt-1 u-pb-3"
             sequence={[`Pregled korisnika`]}
             wrapper="h1"
             speed={10}
             cursor={false}
           />
-          <div className="users__search mb-1">
+          <div className="users__search u-mb-1">
             <div
               className={
                 searchOpen
@@ -162,7 +162,7 @@ const Users = () => {
               }
             >
               <h2
-                className="users__search-title pb-2"
+                className="users__search-title u-pb-2"
                 onClick={() => setSearchOpen(!searchOpen)}
               >
                 Pretraga <i className="arrow arrow--down"></i>
@@ -184,7 +184,7 @@ const Users = () => {
                   />
                 </div>
                 <button
-                  className="btn btn-primary btn-round mb-2"
+                  className="btn btn-primary btn-round u-mb-2"
                   type="submit"
                 >
                   Pretraži
@@ -192,7 +192,7 @@ const Users = () => {
               </form>
             </div>
           </div>
-          <div className="users__sort mb-3">
+          <div className="users__sort u-mb-3">
             <h4 className="users__sort-title">Sortiraj po: </h4>
             <div className="users__sort-wrapper">
               <Dropdown

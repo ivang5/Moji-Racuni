@@ -228,17 +228,17 @@ const Reports = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div>
+    <div data-legacy>
       <div className="l-container">
         <div className="reports">
           <TypeAnimation
-            className="text-animator text-animator--fast pt-1 pb-3"
+            className="text-animator text-animator--fast u-pt-1 u-pb-3"
             sequence={[`Pregled prijava`]}
             wrapper="h1"
             speed={10}
             cursor={false}
           />
-          <div className="reports__search mb-1">
+          <div className="reports__search u-mb-1">
             <div
               className={
                 searchOpen
@@ -251,7 +251,7 @@ const Reports = () => {
               }
             >
               <h2
-                className="reports__search-title pb-2"
+                className="reports__search-title u-pb-2"
                 onClick={() => setSearchOpen(!searchOpen)}
               >
                 Pretraga <i className="arrow arrow--down"></i>
@@ -314,7 +314,7 @@ const Reports = () => {
                   </div>
                 </div>
                 <button
-                  className="btn btn-primary btn-round mb-2"
+                  className="btn btn-primary btn-round u-mb-2"
                   type="submit"
                 >
                   Pretraži
@@ -322,7 +322,7 @@ const Reports = () => {
               </form>
             </div>
           </div>
-          <div className="reports__sort mb-3">
+          <div className="reports__sort u-mb-3">
             <h4 className="reports__sort-title">Sortiraj po: </h4>
             <div className="reports__sort-wrapper">
               <Dropdown
@@ -451,7 +451,7 @@ const Reports = () => {
                             <span
                               className={
                                 responseValidation === ""
-                                  ? "d-none"
+                                  ? "u-d-none"
                                   : "form__error report__form-error"
                               }
                             >

@@ -199,16 +199,16 @@ const Statistics = () => {
   };
 
   return (
-    <div className="l-container">
+    <div className="l-container" data-legacy>
       <div className="statistics">
         <TypeAnimation
-          className="text-animator pt-1 pb-3"
+          className="text-animator u-pt-1 u-pb-3"
           sequence={["Pregled statistike"]}
           wrapper="h1"
           speed={20}
           cursor={false}
         />
-        <div className="statistics__search mb-1">
+        <div className="statistics__search u-mb-1">
           <div
             className={
               searchOpen
@@ -217,7 +217,7 @@ const Statistics = () => {
             }
           >
             <h2
-              className="statistics__search-title pb-2"
+              className="statistics__search-title u-pb-2"
               onClick={() => setSearchOpen(!searchOpen)}
             >
               Opcije <i className="arrow arrow--down"></i>
@@ -375,8 +375,8 @@ const Statistics = () => {
             {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Ukupno potrošeno</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Ukupno potrošeno</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.totalSpent
                       ? formatPrice(baseStats.totalSpent)
                       : 0}{" "}
@@ -384,8 +384,8 @@ const Statistics = () => {
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Potrošeno na PDV</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Potrošeno na PDV</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.totalSpentVat
                       ? formatPrice(baseStats.totalSpentVat)
                       : 0}{" "}
@@ -393,8 +393,8 @@ const Statistics = () => {
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Najviše potrošeno u jednom danu</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Najviše potrošeno u jednom danu</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.mostSpentInADay
                       ? formatPrice(baseStats.mostSpentInADay)
                       : 0}{" "}
@@ -407,9 +407,11 @@ const Statistics = () => {
                 <Spinner />
               </div>
             )}
-            <h2 className="statistics__chart-wrapper-title mt-5">Potrošnja</h2>
+            <h2 className="statistics__chart-wrapper-title u-mt-5">
+              Potrošnja
+            </h2>
             {spentByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper mt-5">
+              <div className="statistics__chart-wrapper u-mt-5">
                 <Chart
                   type="bar"
                   data={spentByWeekday}
@@ -448,14 +450,14 @@ const Statistics = () => {
             {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Ukupan broj računa</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Ukupan broj računa</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.receiptsCount}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Najveći račun</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Najveći račun</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.mostSpentReceipt
                       ? formatPrice(baseStats.mostSpentReceipt)
                       : 0}{" "}
@@ -463,8 +465,8 @@ const Statistics = () => {
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Prosečna vrednost računa</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Prosečna vrednost računa</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.avgSpentReceipt
                       ? formatPrice(baseStats.avgSpentReceipt)
                       : 0}{" "}
@@ -477,11 +479,11 @@ const Statistics = () => {
                 <Spinner />
               </div>
             )}
-            <h2 className="statistics__chart-wrapper-title mt-5">
+            <h2 className="statistics__chart-wrapper-title u-mt-5">
               Broj računa
             </h2>
             {receiptsByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper mt-5">
+              <div className="statistics__chart-wrapper u-mt-5">
                 <Chart
                   type="bar"
                   data={receiptsByWeekday}
@@ -520,20 +522,20 @@ const Statistics = () => {
             {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Najposećenije preduzeće</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Najposećenije preduzeće</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.topCompany?.companyName ?? "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Broj posećenih preduzeća</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Broj posećenih preduzeća</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.companyCount}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Broj posećenih prodajnih mesta</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Broj posećenih prodajnih mesta</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.unitCount}
                   </span>
                 </div>
@@ -543,9 +545,11 @@ const Statistics = () => {
                 <Spinner />
               </div>
             )}
-            <h2 className="statistics__chart-wrapper-title mt-5">Preduzeća</h2>
+            <h2 className="statistics__chart-wrapper-title u-mt-5">
+              Preduzeća
+            </h2>
             {mostSpentCompanies.length !== 0 ? (
-              <div className="statistics__chart-wrapper mt-4">
+              <div className="statistics__chart-wrapper u-mt-4">
                 <Chart
                   type="pie"
                   data={mostSpentCompanies}
@@ -566,11 +570,11 @@ const Statistics = () => {
             )}
             {!isAdmin && (
               <>
-                <h2 className="statistics__chart-wrapper-title mt-5">
+                <h2 className="statistics__chart-wrapper-title u-mt-5">
                   Tipovi preduzeća
                 </h2>
                 {mostSpentTypes.length !== 0 ? (
-                  <div className="statistics__chart-wrapper mt-4">
+                  <div className="statistics__chart-wrapper u-mt-4">
                     <Chart
                       type="pie"
                       data={mostSpentTypes}
@@ -598,20 +602,20 @@ const Statistics = () => {
             {baseStats ? (
               <div className="statistics__panel">
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Najskuplja stavka</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Najskuplja stavka</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.topItem?.name ?? "Nedovoljno podataka"}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Najviše stavki na jednom računu</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Najviše stavki na jednom računu</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {baseStats.mostItems ? baseStats.mostItems : 0}
                   </span>
                 </div>
                 <div className="statistics__panel-item">
-                  <h6 className="c-gray">Prosečan broj stavki na računu</h6>
-                  <span className="stat-panel__item-val fs-3 fw-bold">
+                  <h6 className="u-c-gray">Prosečan broj stavki na računu</h6>
+                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
                     {Math.round(baseStats.avgItems ?? 0)}
                   </span>
                 </div>
@@ -621,11 +625,11 @@ const Statistics = () => {
                 <Spinner />
               </div>
             )}
-            <h2 className="statistics__chart-wrapper-title mt-5">
+            <h2 className="statistics__chart-wrapper-title u-mt-5">
               Stavke računa
             </h2>
             {receiptsByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper mt-5">
+              <div className="statistics__chart-wrapper u-mt-5">
                 <Chart
                   type="bar"
                   data={mostValuableItems}

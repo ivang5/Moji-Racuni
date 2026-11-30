@@ -168,13 +168,13 @@ const Profile = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div>
+    <div data-legacy>
       {userInfo ? (
         <>
           <div className="l-container">
             <div className="profile">
               <TypeAnimation
-                className="text-animator text-animator--fast pt-1 pb-3"
+                className="text-animator text-animator--fast u-pt-1 u-pb-3"
                 sequence={[`Pregled profila`]}
                 wrapper="h1"
                 speed={10}
@@ -287,7 +287,7 @@ const Profile = () => {
                   error={formValidPass.passwordRepeat}
                 />
                 {formValidPass.server && (
-                  <span className="form__error t-center mb-1">
+                  <span className="form__error u-t-center u-mb-1">
                     {formValidPass.server}
                   </span>
                 )}
@@ -317,7 +317,7 @@ const Profile = () => {
       ) : (
         <>
           {userLoading ? (
-            <div className="stat-panel-empty mb-4">
+            <div className="stat-panel-empty u-mb-4">
               <Spinner />
             </div>
           ) : (

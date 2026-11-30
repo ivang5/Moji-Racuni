@@ -17,15 +17,15 @@ const Receipt = ({ receipt, fullWidth = false }: ReceiptProps) => {
     <div className={`receipt${fullWidth ? " receipt--full-width" : ""}`}>
       <h4 className="receipt__title">Račun #{receipt.id}</h4>
       <div className="receipt__body">
-        <h5 className="pt-1 t-center">
+        <h5 className="u-pt-1 u-t-center">
           {receipt.company
             ? `${receipt.company.name} - ${receipt.company.tin}`
             : "Nepoznato preduzeće"}
         </h5>
-        <p className="receipt__date fw-bold">
+        <p className="receipt__date u-fw-bold">
           {dateTimeFormatter(receipt.date)}
         </p>
-        <ul className="receipt__items pt-1">
+        <ul className="receipt__items u-pt-1">
           {receipt.items.map((item) => (
             <li key={item.id} className="receipt__item">
               <p>
@@ -41,18 +41,18 @@ const Receipt = ({ receipt, fullWidth = false }: ReceiptProps) => {
             </li>
           ))}
         </ul>
-        <div className="receipt__price pt-1">
-          <div className="receipt__price-total fw-bold">
+        <div className="receipt__price u-pt-1">
+          <div className="receipt__price-total u-fw-bold">
             <span>Ukupno:</span>
             <span>{formatPrice(receipt.totalPrice)}</span>
           </div>
-          <div className="receipt__price-vat fw-bold">
+          <div className="receipt__price-vat u-fw-bold">
             <span>PDV:</span>
             <span>{formatPrice(receipt.totalVat)}</span>
           </div>
         </div>
         <a
-          className="receipt__link mt-2"
+          className="receipt__link u-mt-2"
           href={receipt.link}
           target="_blank"
           rel="noopener noreferrer"

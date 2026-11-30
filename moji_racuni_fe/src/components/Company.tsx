@@ -87,10 +87,10 @@ const Company = ({
                 <img className="company__img-icon" src={EditIcon} alt="edit" />
               )}
             </div>
-            <div className="fw-bold t-center mb-1">
+            <div className="u-fw-bold u-t-center u-mb-1">
               Broj poseta: {company.visits}
             </div>
-            <div className="fw-bold t-center mb-2">
+            <div className="u-fw-bold u-t-center u-mb-2">
               Ukupna potrošnja: {formatPrice(company.spent)} RSD
             </div>
             <div className="company__type-wrapper">
@@ -102,7 +102,7 @@ const Company = ({
                 placeholder="Izaberite opciju"
               />
             </div>
-            <h5 className="pt-2">Prodajna mesta:</h5>
+            <h5 className="u-pt-2">Prodajna mesta:</h5>
             <ul className="company__units">
               {company.units.map((unit) => (
                 <li key={unit.id} className="company__unit">
@@ -110,11 +110,12 @@ const Company = ({
                     #{unit.id} - {unit.name}
                   </h6>
                   <p className="company__unit-address">
-                    <span className="fw-bold">Adresa:</span> {unit.address},{" "}
+                    <span className="u-fw-bold">Adresa:</span> {unit.address},{" "}
                     {unit.place} ({unit.municipality})
                   </p>
                   <div className="company__unit-category">
-                    <span className="fw-bold">Kategorija:</span> {unit.category}
+                    <span className="u-fw-bold">Kategorija:</span>{" "}
+                    {unit.category}
                   </div>
                 </li>
               ))}
