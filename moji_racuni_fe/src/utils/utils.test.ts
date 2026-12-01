@@ -8,21 +8,18 @@ import {
   formatChartVal,
   formatPrice,
   getAllTime,
-  getCompanyOrderCode,
   getLastMonth,
   getLastYear,
   getPageNumberList,
   getPercentageChange,
-  getReceiptOrderCode,
-  getReportOrderCode,
   getTenYearsAgo,
   getThisMonth,
   getThisYear,
   getTimeSpanRange,
   getTomorrow,
-  getUserOrderCode,
   toPieChartData,
   toTimeSeriesChartData,
+  formatPriceRange,
 } from "@/utils/utils";
 
 describe("formatPrice", () => {
@@ -221,20 +218,12 @@ describe("ostali formateri", () => {
   });
 });
 
-describe("sortiranje lista", () => {
-  it("pretvara naziv opcije u kolonu za BE", () => {
-    expect(getReceiptOrderCode("Prodavnica")).toBe("unitName");
-    expect(getReceiptOrderCode("PDV")).toBe("totalVat");
-    expect(getReportOrderCode("Status")).toBe("closed");
-    expect(getCompanyOrderCode("Tip")).toBe("type");
-    expect(getUserOrderCode("Kor. ime")).toBe("username");
-  });
-
-  it("za nepoznatu opciju vraća podrazumevanu kolonu", () => {
-    expect(getReceiptOrderCode("?")).toBe("date");
-    expect(getReportOrderCode("?")).toBe("date");
-    expect(getCompanyOrderCode("?")).toBe("name");
-    expect(getUserOrderCode("?")).toBe("id");
+describe("formatPriceRange", () => {
+  it("opseg, samo donja i samo gornja granica", () => {
+    expect(formatPriceRange(500, 2000)).toBe("500 – 2.000 RSD");
+    expect(formatPriceRange(500)).toBe("od 500 RSD");
+    expect(formatPriceRange(undefined, 1500.5)).toBe("do 1.500,5 RSD");
+    expect(formatPriceRange(0, 0)).toBe("0 – 0 RSD");
   });
 });
 

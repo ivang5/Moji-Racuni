@@ -1,24 +1,28 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import { Navigate } from "react-router";
 import { toast } from "sonner";
-import { getUserOrderCode } from "../utils/utils";
-import Dropdown from "react-dropdown";
-import FormGroup from "../components/FormGroup";
-import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
 import User from "../components/User";
 import UserCard from "../components/UserCard";
-import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useUsersListQuery from "../hooks/queries/useUsersListQuery";
 import useUserByIdQuery from "../hooks/queries/useUserByIdQuery";
 import useUpdateUserMutation from "../hooks/mutations/useUpdateUserMutation";
-
-type UsersFilterForm = HTMLFormElement & {
-  id: HTMLInputElement;
-  username: HTMLInputElement;
-  email: HTMLInputElement;
-};
+import PageContainer from "@/components/layout/PageContainer";
+import PageHeader from "@/components/layout/PageHeader";
+import ChoiceFilter from "@/components/list/ChoiceFilter";
+import type { FilterChip } from "@/components/list/FilterChips";
+import ListResults from "@/components/list/ListResults";
+import ListToolbar from "@/components/list/ListToolbar";
+import useListSearchParams from "@/hooks/useListSearchParams";
+import { findOption } from "@/lib/listSearchParams";
+import {
+  USER_SORT_OPTIONS,
+  USER_STATUS_OPTIONS,
+  toUserApiParams,
+  userListSchema,
+} from "@/lib/lists/users";
 
 const Users = () => {
   const [modalOpen, setModalOpen] = useState(false);
@@ -26,72 +30,20 @@ const Users = () => {
   const [blockingOpen, setBlockingOpen] = useState(false);
 
   const { isAdmin } = useAuthUser();
-  const {
-    pageNum,
-    searchOpen,
-    setSearchOpen,
-    sortBy,
-    setSortBy,
-    sortType,
-    setSortType,
-    searchObj,
-    setSearchObj,
-  } = usePaginatedListState({
-    initialSortBy: "ID",
-    initialSortType: "Rastuće",
-    initialSearchObj: {
-      id: "%",
-      username: "%",
-      email: "%",
-    },
-    isBlocked: !isAdmin,
-  });
-
-  const sortByOptions = ["ID", "Status", "Kor. ime", "Ime", "Prezime", "Email"];
-  const sortTypeOptions = ["Rastuće", "Opadajuće"];
-  const orderBy = getUserOrderCode(sortBy);
-  const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
-
-  const { data, isFetching, isError } = useUsersListQuery({
-    id: searchObj.id,
-    username: searchObj.username,
-    email: searchObj.email,
-    orderBy,
-    ascendingOrder,
-    page: pageNum,
-  });
+  const { params, page, setParams, clearFilters, setPage, getPageHref } =
+    useListSearchParams(userListSchema);
+  const usersQuery = useUsersListQuery(toUserApiParams(params, page), isAdmin);
   const { mutateAsync: updateUserMutation } = useUpdateUserMutation();
-
-  const users = data?.results ?? [];
-  const pageCount = data?.pageCount ?? 0;
-  const usersLoading = isFetching;
   const { data: modalUser } = useUserByIdQuery(selectedUserId);
 
-  const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget as UsersFilterForm;
-    let id = "%";
-    let username = "%";
-    let email = "%";
-
-    if (form.id.value !== "") {
-      id = form.id.value;
-    }
-    if (form.username.value.trim() !== "") {
-      username = form.username.value.trim();
-    }
-    if (form.email.value.trim() !== "") {
-      email = form.email.value.trim();
-    }
-
-    setSearchOpen(false);
-
-    setSearchObj({
-      id: id,
-      username: username,
-      email: email,
+  const chips: FilterChip[] = [];
+  if (params.status) {
+    chips.push({
+      key: "status",
+      label: `Status: ${findOption(USER_STATUS_OPTIONS, params.status)?.label}`,
+      onRemove: () => setParams({ status: undefined }),
     });
-  };
+  }
 
   const openModal = (userId: number) => {
     setModalOpen(true);
@@ -133,83 +85,69 @@ const Users = () => {
 
   useModalDismiss(resetModal);
 
+  // Stranica postoji samo za administratora
+  if (!isAdmin) {
+    return <Navigate to="/not-found" replace />;
+  }
+
   return (
-    <div data-legacy>
-      <div className="l-container">
-        <div className="users">
-          <h1 className="u-pt-1 u-pb-3">Pregled korisnika</h1>
-          <div className="users__search u-mb-1">
-            <div
-              className={
-                searchOpen
-                  ? "users__search-wrapper users__search-wrapper--open"
-                  : "users__search-wrapper"
+    <>
+      <PageContainer>
+        <PageHeader
+          title="Korisnici"
+          description="Nalozi korisnika aplikacije; blokiran korisnik ne može da se prijavi."
+        />
+        <ListToolbar
+          id="korisnici"
+          search={{
+            label: "Pretraga korisnika",
+            placeholder: "Korisničko ime, email ili ID",
+            value: params.q,
+            onChange: (q) => setParams({ q }, { replace: true }),
+          }}
+          sort={{
+            options: USER_SORT_OPTIONS,
+            value: params.sort,
+            onChange: (sort) => setParams({ sort }),
+          }}
+          filters={
+            <ChoiceFilter
+              id="korisnici-status"
+              label="Status naloga"
+              allLabel="Svi"
+              options={USER_STATUS_OPTIONS}
+              value={params.status}
+              onChange={(status) =>
+                setParams({
+                  status: findOption(USER_STATUS_OPTIONS, status)?.value,
+                })
               }
-            >
-              <h2
-                className="users__search-title u-pb-2"
-                onClick={() => setSearchOpen(!searchOpen)}
-              >
-                Pretraga <i className="arrow arrow--down"></i>
-              </h2>
-              <form className="users__search-fields" onSubmit={applyFilters}>
-                <div className="users__search-fields-wrapper">
-                  <FormGroup name="id" text="ID" type="number" inline={true} />
-                  <FormGroup
-                    name="username"
-                    text="Korisničko ime"
-                    type="text"
-                    inline={true}
-                  />
-                  <FormGroup
-                    name="email"
-                    text="Email"
-                    type="text"
-                    inline={true}
-                  />
-                </div>
-                <button
-                  className="btn btn-primary btn-round u-mb-2"
-                  type="submit"
-                >
-                  Pretraži
-                </button>
-              </form>
-            </div>
-          </div>
-          <div className="users__sort u-mb-3">
-            <h4 className="users__sort-title">Sortiraj po: </h4>
-            <div className="users__sort-wrapper">
-              <Dropdown
-                options={sortByOptions}
-                onChange={(value) => setSortBy(String(value.value))}
-                value={sortBy}
-                placeholder="Izaberite opciju"
-              />
-              <Dropdown
-                options={sortTypeOptions}
-                onChange={(value) => setSortType(String(value.value))}
-                value={sortType}
-                placeholder="Izaberite opciju"
-              />
-            </div>
-          </div>
-          {usersLoading ? (
-            <div className="users__items-empty">
-              <Spinner />
-            </div>
-          ) : users.length === 0 ? (
-            <div className="users__items-no-results">
-              <h4>
-                {isError
-                  ? "Korisnici nisu učitani, pokušajte ponovo."
-                  : "Nije pronađen nijedan korisnik."}
-              </h4>
-            </div>
-          ) : (
-            <div className="users__items">
-              {users.map((user) => {
-                return (
+            />
+          }
+          chips={chips}
+          onClearFilters={() => setParams({ status: undefined })}
+          onClearAll={() => clearFilters()}
+          resultCount={usersQuery.data?.count}
+        />
+        <ListResults
+          query={usersQuery}
+          page={page}
+          onPageCorrection={(nextPage) => setPage(nextPage, { replace: true })}
+          getPageHref={getPageHref}
+          countForms={{
+            one: "Pronađen {n} korisnik",
+            few: "Pronađena {n} korisnika",
+            other: "Pronađeno {n} korisnika",
+          }}
+          filtered={params.q !== undefined || chips.length > 0}
+          onClearFilters={() => clearFilters()}
+          emptyTitle="Još nema nijednog korisnika"
+          errorTitle="Korisnici nisu učitani"
+        >
+          {(users) => (
+            <div data-legacy>
+              <div className="users__items">
+                {users.map((user) => (
                   <UserCard
                     key={user.id}
                     id={user.id}
@@ -218,78 +156,73 @@ const Users = () => {
                     active={user.is_active}
                     openModal={openModal}
                   />
-                );
-              })}
-            </div>
-          )}
-          {!usersLoading && pageCount > 1 && (
-            <Paginator
-              pageCount={pageCount}
-              activePage={pageNum}
-              path="/korisnici"
-            />
-          )}
-        </div>
-      </div>
-      {modalOpen && (
-        <div className="modal">
-          {modalUser?.id ? (
-            <div className="modal__content">
-              <User userInfo={modalUser} />
-              <div className="modal__options modal__options--single">
-                {!blockingOpen ? (
-                  <button
-                    className="btn btn-primary btn-primary--red btn-round"
-                    onClick={() => setBlockingOpen(true)}
-                  >
-                    {modalUser.is_active
-                      ? "Blokiraj korisnika"
-                      : "Odblokiraj korisnika"}
-                  </button>
-                ) : (
-                  <div className="modal__deletion">
-                    <h4 className="modal__deletion-title">
-                      {modalUser.is_active
-                        ? "Blokiranje korisnika"
-                        : "Uklanjanje bloka"}
-                    </h4>
-                    <p className="modal__deletion-text">
-                      {modalUser.is_active
-                        ? "Da li ste sigurni da želite da blokirate korisnika?"
-                        : "Da li ste sigurni da želite da uklonite blok korisniku?"}
-                    </p>
-                    <div className="modal__deletion-btn-group">
-                      <button
-                        className="btn btn-primary btn-primary--gray btn-round"
-                        onClick={() => setBlockingOpen(false)}
-                      >
-                        Odustani
-                      </button>
-                      <button
-                        className="btn btn-primary btn-primary--red btn-round"
-                        onClick={() => toggleUserBlock(modalUser.id)}
-                      >
-                        Potvrdi
-                      </button>
-                    </div>
-                  </div>
-                )}
+                ))}
               </div>
             </div>
-          ) : (
-            <div className="modal-empty">
-              <Spinner />
-            </div>
           )}
-          <span
-            className="close"
-            onClick={() => {
-              resetModal();
-            }}
-          ></span>
-        </div>
-      )}
-    </div>
+        </ListResults>
+      </PageContainer>
+      <div data-legacy>
+        {modalOpen && (
+          <div className="modal">
+            {modalUser?.id ? (
+              <div className="modal__content">
+                <User userInfo={modalUser} />
+                <div className="modal__options modal__options--single">
+                  {!blockingOpen ? (
+                    <button
+                      className="btn btn-primary btn-primary--red btn-round"
+                      onClick={() => setBlockingOpen(true)}
+                    >
+                      {modalUser.is_active
+                        ? "Blokiraj korisnika"
+                        : "Odblokiraj korisnika"}
+                    </button>
+                  ) : (
+                    <div className="modal__deletion">
+                      <h4 className="modal__deletion-title">
+                        {modalUser.is_active
+                          ? "Blokiranje korisnika"
+                          : "Uklanjanje bloka"}
+                      </h4>
+                      <p className="modal__deletion-text">
+                        {modalUser.is_active
+                          ? "Da li ste sigurni da želite da blokirate korisnika?"
+                          : "Da li ste sigurni da želite da uklonite blok korisniku?"}
+                      </p>
+                      <div className="modal__deletion-btn-group">
+                        <button
+                          className="btn btn-primary btn-primary--gray btn-round"
+                          onClick={() => setBlockingOpen(false)}
+                        >
+                          Odustani
+                        </button>
+                        <button
+                          className="btn btn-primary btn-primary--red btn-round"
+                          onClick={() => toggleUserBlock(modalUser.id)}
+                        >
+                          Potvrdi
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="modal-empty">
+                <Spinner />
+              </div>
+            )}
+            <span
+              className="close"
+              onClick={() => {
+                resetModal();
+              }}
+            ></span>
+          </div>
+        )}
+      </div>
+    </>
   );
 };
 

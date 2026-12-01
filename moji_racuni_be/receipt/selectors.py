@@ -5,7 +5,8 @@ from django.db.models import Count, F, IntegerField, Min, OuterRef, Q, Subquery,
 from django.db.models.functions import Coalesce
 
 from account.models import User
-from moji_racuni_be.listing import NO_FILTER, contains, exact_or_any, ordering
+from moji_racuni_be.listing import ordering, search
+from moji_racuni_be.query_params import period_filter
 from receipt.models import Item, Receipt, Report
 
 
@@ -51,8 +52,8 @@ def with_details(receipts):
 #  Liste (GET /api/receipts/, /api/reports/)
 # ----------------------------------------------------------
 
-RECEIPT_ORDER_COLUMNS = {
-    "id": "id",
+#* Vrednosti parametra `sort` (bez "-") -> kolona
+RECEIPT_SORT_COLUMNS = {
     "date": "date",
     "totalPrice": "totalPrice",
     "totalVat": "totalVat",
@@ -66,61 +67,62 @@ def _items_count():
     return Coalesce(Subquery(items.values("count"), output_field=IntegerField()), 0)
 
 
-def filter_receipts(user, params, period):
+def filter_receipts(user, params):
     """
-    params: validirani parametri (id, unitName, tin, priceFrom, priceTo, orderBy, ascendingOrder).
-    unitName je deo naziva prodajnog mesta ili preduzeća, tin početak PIB-a. Red liste ima i naziv
-    prodajnog mesta i preduzeća, PIB i broj stavki (kartica ne šalje dodatne zahteve).
+    params: validirani parametri liste (q, dateFrom, dateTo, priceFrom, priceTo, sort), svi opcioni.
+    q je deo naziva prodajnog mesta ili preduzeća, a ceo broj i id računa ili početak PIB-a. Red liste ima i
+    naziv prodajnog mesta i preduzeća, PIB i broj stavki (kartica ne šalje dodatne zahteve).
     """
     receipts = base_receipts(user).filter(
         #* Samo računi sa poznatim prodajnim mestom i preduzećem (lista ih prikazuje)
         companyUnit__company__isnull=False,
-        date__range=period,
-        totalPrice__range=(params["priceFrom"], params["priceTo"]),
+        **period_filter(params),
     )
-    receipts = exact_or_any(receipts, "id", params["id"])
-    name = params["unitName"]
-    if name != NO_FILTER:
-        receipts = receipts.filter(Q(companyUnit__name__icontains=name) | Q(companyUnit__company__name__icontains=name))
-    if params["tin"] != NO_FILTER:
-        receipts = receipts.filter(companyUnit__company__tin__startswith=params["tin"])
+    if params.get("priceFrom") is not None:
+        receipts = receipts.filter(totalPrice__gte=params["priceFrom"])
+    if params.get("priceTo") is not None:
+        receipts = receipts.filter(totalPrice__lte=params["priceTo"])
+    receipts = search(
+        receipts,
+        params.get("q"),
+        text=("companyUnit__name", "companyUnit__company__name"),
+        exact=("id",),
+        prefix=("companyUnit__company__tin",),
+    )
     receipts = receipts.annotate(
         unitName=F("companyUnit__name"),
         companyName=F("companyUnit__company__name"),
         companyTin=F("companyUnit__company_id"),
         itemsCount=_items_count(),
     )
-    order = ordering(params["orderBy"], params["ascendingOrder"], RECEIPT_ORDER_COLUMNS, "date")
-    return receipts.order_by(*order)
+    return receipts.order_by(*ordering(params["sort"], RECEIPT_SORT_COLUMNS, then=("-date",)))
 
 
-REPORT_ORDER_COLUMNS = {
-    "id": "id",
+REPORT_SORT_COLUMNS = {
     "date": "date",
-    "receipt": "receipt_id",
-    "username": "user__username",
-    "request": "request",
-    "seen": "seen",
     "closed": "closed",
 }
 
+#* Vrednosti parametra `status` -> uslov; "unseen": zatvorena prijava čiji odgovor korisnik još nije video
+REPORT_STATUSES = {
+    "open": Q(closed=False),
+    "closed": Q(closed=True),
+    "unseen": Q(closed=True, seen=False),
+}
 
-def filter_reports(user, params, period):
+
+def filter_reports(user, params):
     """
-    params: validirani parametri (id, receipt, user, request, orderBy, ascendingOrder).
-    REGULAR vidi samo svoje prijave, pa za njega pretraga i sortiranje po korisniku ne postoje.
+    params: validirani parametri liste (q, dateFrom, dateTo, status, sort), svi opcioni. q je deo teksta
+    prijave, a ceo broj i id prijave ili računa. REGULAR vidi samo svoje prijave, pa za njega pretraga po
+    korisniku ne postoji.
     """
-    reports = Report.objects.filter(date__range=period)
-    columns = REPORT_ORDER_COLUMNS
-    if is_admin(user):
-        reports = contains(reports, "user__username", params["user"])
-    else:
-        reports = reports.filter(user=user)
-        columns = {key: column for key, column in columns.items() if key != "username"}
-    reports = exact_or_any(reports, "id", params["id"])
-    reports = exact_or_any(reports, "receipt_id", params["receipt"])
-    reports = contains(reports, "request", params["request"])
-    order = ordering(params["orderBy"], params["ascendingOrder"], columns, "date")
+    reports = visible_reports(user).filter(**period_filter(params))
+    if params.get("status"):
+        reports = reports.filter(REPORT_STATUSES[params["status"]])
+    text = ("request", "user__username") if is_admin(user) else ("request",)
+    reports = search(reports, params.get("q"), text=text, exact=("id", "receipt_id"))
+    order = ordering(params["sort"], REPORT_SORT_COLUMNS, then=("-date",))
     return reports.select_related("user").order_by(*order)
 
 

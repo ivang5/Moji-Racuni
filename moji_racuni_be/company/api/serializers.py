@@ -4,7 +4,9 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueTogetherValidator
 
 from company.models import Company, CompanyType, CompanyUnit
-from moji_racuni_be.query_params import TextParamField
+from company.selectors import COMPANY_SORT_COLUMNS, NO_TYPE
+from moji_racuni_be.listing import MAX_ID_DIGITS, sort_choices
+from moji_racuni_be.query_params import SearchField, SortField
 from moji_racuni_be.serializers import SerbianMessagesMixin
 
 #* Pillow format -> ekstenzija fajla; drugi formati (gif, bmp, svg...) se ne prihvataju
@@ -139,11 +141,28 @@ class CompanyImageSerializer(SerbianMessagesMixin, serializers.Serializer):
         return COMPANY_IMAGE_FORMATS[self.validated_data['img'].image.format]
 
 
-class CompanyListQuerySerializer(serializers.Serializer):
-    """Query parametri liste preduzeća (GET /api/companies/)."""
+class CompanyTypeFilterField(serializers.CharField):
+    """Id tipa korisnika ili NO_TYPE (preduzeća kojima korisnik nije dodelio tip); prazno -> bez filtera."""
 
-    name = TextParamField()
-    tin = TextParamField()
-    type = TextParamField()
-    orderBy = TextParamField()
-    ascendingOrder = TextParamField()
+    default_error_messages = {"invalid": f'Očekivan je id tipa ili "{NO_TYPE}".'}
+
+    def __init__(self, **kwargs):
+        super().__init__(required=False, allow_blank=True, **kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if value in ("", NO_TYPE):
+            return value or None
+        if not (value.isascii() and value.isdigit() and len(value) <= MAX_ID_DIGITS):
+            self.fail("invalid")
+        return int(value)
+
+
+class CompanyListQuerySerializer(serializers.Serializer):
+    """Query parametri liste preduzeća (GET /api/companies/); svi su opcioni."""
+
+    q = SearchField(help_text="Naziv preduzeća; ceo broj traži i početak PIB-a")
+    type = CompanyTypeFilterField(
+        help_text=f'Id sopstvenog tipa ili "{NO_TYPE}" (preduzeća bez tipa); tuđi tip ne daje nijedno preduzeće'
+    )
+    sort = SortField(sort_choices(COMPANY_SORT_COLUMNS), default="name")

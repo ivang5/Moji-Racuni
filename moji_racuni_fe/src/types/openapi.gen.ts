@@ -829,14 +829,34 @@ export type $defs = Record<string, never>;
 export interface operations {
   companies_list: {
     parameters: {
-      query: {
-        ascendingOrder: string;
-        name: string;
-        orderBy: string;
+      query?: {
         /** @description A page number within the paginated result set. */
         page?: number;
-        tin: string;
-        type: string;
+        /** @description Naziv preduzeća; ceo broj traži i početak PIB-a */
+        q?: string;
+        /**
+         * @description Polje za sortiranje; prefiks "-" je opadajući redosled
+         *
+         *     * `name` - name
+         *     * `-name` - -name
+         *     * `tin` - tin
+         *     * `-tin` - -tin
+         *     * `visits` - visits
+         *     * `-visits` - -visits
+         *     * `type` - type
+         *     * `-type` - -type
+         */
+        sort?:
+          | "name"
+          | "-name"
+          | "tin"
+          | "-tin"
+          | "visits"
+          | "-visits"
+          | "type"
+          | "-type";
+        /** @description Id sopstvenog tipa ili "none" (preduzeća bez tipa); tuđi tip ne daje nijedno preduzeće */
+        type?: string;
       };
       header?: never;
       path?: never;
@@ -1026,18 +1046,40 @@ export interface operations {
   };
   receipts_list: {
     parameters: {
-      query: {
-        ascendingOrder: string;
-        dateFrom: string;
-        dateTo: string;
-        id: string;
-        orderBy: string;
+      query?: {
+        dateFrom?: string;
+        dateTo?: string;
         /** @description A page number within the paginated result set. */
         page?: number;
-        priceFrom: number;
-        priceTo: number;
-        tin: string;
-        unitName: string;
+        priceFrom?: number;
+        priceTo?: number;
+        /** @description Naziv prodajnog mesta ili preduzeća; ceo broj traži i id računa i početak PIB-a */
+        q?: string;
+        /**
+         * @description Polje za sortiranje; prefiks "-" je opadajući redosled
+         *
+         *     * `date` - date
+         *     * `-date` - -date
+         *     * `totalPrice` - totalPrice
+         *     * `-totalPrice` - -totalPrice
+         *     * `totalVat` - totalVat
+         *     * `-totalVat` - -totalVat
+         *     * `unitName` - unitName
+         *     * `-unitName` - -unitName
+         *     * `tin` - tin
+         *     * `-tin` - -tin
+         */
+        sort?:
+          | "date"
+          | "-date"
+          | "totalPrice"
+          | "-totalPrice"
+          | "totalVat"
+          | "-totalVat"
+          | "unitName"
+          | "-unitName"
+          | "tin"
+          | "-tin";
       };
       header?: never;
       path?: never;
@@ -1144,17 +1186,30 @@ export interface operations {
   };
   reports_list: {
     parameters: {
-      query: {
-        ascendingOrder: string;
-        dateFrom: string;
-        dateTo: string;
-        id: string;
-        orderBy: string;
+      query?: {
+        dateFrom?: string;
+        dateTo?: string;
         /** @description A page number within the paginated result set. */
         page?: number;
-        receipt: string;
-        request: string;
-        user: string;
+        /** @description Tekst prijave i korisničko ime podnosioca (ADMIN); ceo broj traži i id prijave i id računa */
+        q?: string;
+        /**
+         * @description Polje za sortiranje; prefiks "-" je opadajući redosled
+         *
+         *     * `date` - date
+         *     * `-date` - -date
+         *     * `closed` - closed
+         *     * `-closed` - -closed
+         */
+        sort?: "date" | "-date" | "closed" | "-closed";
+        /**
+         * @description open: otvorene, closed: zatvorene, unseen: zatvorene sa odgovorom koji korisnik nije video
+         *
+         *     * `open` - open
+         *     * `closed` - closed
+         *     * `unseen` - unseen
+         */
+        status?: "open" | "closed" | "unseen";
       };
       header?: never;
       path?: never;
@@ -1535,14 +1590,39 @@ export interface operations {
   };
   users_list: {
     parameters: {
-      query: {
-        ascendingOrder: string;
-        email: string;
-        id: string;
-        orderBy: string;
+      query?: {
         /** @description A page number within the paginated result set. */
         page?: number;
-        username: string;
+        /** @description Korisničko ime ili email; ceo broj traži i id korisnika */
+        q?: string;
+        /**
+         * @description Polje za sortiranje; prefiks "-" je opadajući redosled
+         *
+         *     * `date_joined` - date_joined
+         *     * `-date_joined` - -date_joined
+         *     * `username` - username
+         *     * `-username` - -username
+         *     * `email` - email
+         *     * `-email` - -email
+         *     * `id` - id
+         *     * `-id` - -id
+         */
+        sort?:
+          | "date_joined"
+          | "-date_joined"
+          | "username"
+          | "-username"
+          | "email"
+          | "-email"
+          | "id"
+          | "-id";
+        /**
+         * @description active: aktivni, blocked: blokirani nalozi
+         *
+         *     * `active` - active
+         *     * `blocked` - blocked
+         */
+        status?: "active" | "blocked";
       };
       header?: never;
       path?: never;

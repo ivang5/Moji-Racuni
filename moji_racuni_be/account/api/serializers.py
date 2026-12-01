@@ -7,7 +7,9 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from account.models import User
-from moji_racuni_be.query_params import TextParamField
+from account.selectors import USER_SORT_COLUMNS, USER_STATUSES
+from moji_racuni_be.listing import sort_choices
+from moji_racuni_be.query_params import QueryChoiceField, SearchField, SortField
 from moji_racuni_be.serializers import SerbianMessagesMixin
 
 USER_FIELDS = ['id', 'username', 'email', 'role', 'date_joined', 'is_active']
@@ -121,10 +123,10 @@ class AuthTokensSerializer(serializers.Serializer):
 
 
 class UserListQuerySerializer(serializers.Serializer):
-    """Query parametri liste korisnika (GET /api/users/)."""
+    """Query parametri liste korisnika (GET /api/users/); svi su opcioni."""
 
-    id = TextParamField()
-    username = TextParamField()
-    email = TextParamField()
-    orderBy = TextParamField()
-    ascendingOrder = TextParamField()
+    q = SearchField(help_text="Korisničko ime ili email; ceo broj traži i id korisnika")
+    status = QueryChoiceField(
+        choices=list(USER_STATUSES), required=False, help_text="active: aktivni, blocked: blokirani nalozi"
+    )
+    sort = SortField(sort_choices(USER_SORT_COLUMNS), default="-date_joined")

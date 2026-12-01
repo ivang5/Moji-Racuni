@@ -1,19 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  getTenYearsAgo,
-  dateBEFormatter,
-  getReportOrderCode,
-  getTomorrow,
-} from "../utils/utils";
-import DatePicker from "react-datepicker";
-import Dropdown from "react-dropdown";
-import FormGroup from "../components/FormGroup";
-import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
 import ReportCard from "../components/ReportCard";
 import Report from "../components/Report";
-import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useReportsListQuery from "../hooks/queries/useReportsListQuery";
@@ -21,13 +10,22 @@ import useReportByIdQuery from "../hooks/queries/useReportByIdQuery";
 import useSetReportSeenMutation from "../hooks/mutations/useSetReportSeenMutation";
 import useRespondToReportMutation from "../hooks/mutations/useRespondToReportMutation";
 import useDeleteReportMutation from "../hooks/mutations/useDeleteReportMutation";
-
-type ReportFilterForm = HTMLFormElement & {
-  id: HTMLInputElement;
-  request: HTMLInputElement;
-  receipt: HTMLInputElement;
-  user?: HTMLInputElement;
-};
+import PageContainer from "@/components/layout/PageContainer";
+import PageHeader from "@/components/layout/PageHeader";
+import ChoiceFilter from "@/components/list/ChoiceFilter";
+import type { FilterChip } from "@/components/list/FilterChips";
+import ListResults from "@/components/list/ListResults";
+import ListToolbar from "@/components/list/ListToolbar";
+import PeriodFilter from "@/components/list/PeriodFilter";
+import useListSearchParams from "@/hooks/useListSearchParams";
+import { formatDateRange, fromIsoDates } from "@/lib/dateRanges";
+import { findOption } from "@/lib/listSearchParams";
+import {
+  REPORT_SORT_OPTIONS,
+  REPORT_STATUS_OPTIONS,
+  reportListSchema,
+  toReportApiParams,
+} from "@/lib/lists/reports";
 
 type ResponseForm = HTMLFormElement & {
   repmsg: HTMLTextAreaElement;
@@ -41,92 +39,35 @@ const Reports = () => {
   const [deletionOpen, setDeletionOpen] = useState(false);
   // Prijava koja je u otvorenom modalu već označena kao viđena (jedan zahtev po otvaranju)
   const seenMarkedReportId = useRef<number | null>(null);
-  const [fromDate, setFromDate] = useState(getTenYearsAgo());
-  const [toDate, setToDate] = useState(getTomorrow());
 
-  const {
-    pageNum,
-    searchOpen,
-    setSearchOpen,
-    sortBy,
-    setSortBy,
-    sortType,
-    setSortType,
-    searchObj,
-    setSearchObj,
-  } = usePaginatedListState({
-    initialSortBy: "Datum",
-    initialSortType: "Opadajuće",
-    initialSearchObj: {
-      dateFrom: dateBEFormatter(getTenYearsAgo()),
-      dateTo: dateBEFormatter(getTomorrow()),
-      id: "%",
-      receipt: "%",
-      user: "%",
-      request: "%",
-    },
-  });
-
-  const sortByOptions = ["Datum", "Status"];
-  const sortTypeOptions = ["Rastuće", "Opadajuće"];
-  const { userRole } = useAuthUser();
-  const orderBy = getReportOrderCode(sortBy);
-  const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
-
-  const { data, isFetching, isError } = useReportsListQuery({
-    dateFrom: searchObj.dateFrom,
-    dateTo: searchObj.dateTo,
-    id: searchObj.id,
-    receipt: searchObj.receipt,
-    user: searchObj.user,
-    request: searchObj.request,
-    orderBy,
-    ascendingOrder,
-    page: pageNum,
-  });
+  const { userRole, isAdmin } = useAuthUser();
+  const { params, page, setParams, clearFilters, setPage, getPageHref } =
+    useListSearchParams(reportListSchema);
+  const reportsQuery = useReportsListQuery(toReportApiParams(params, page));
   const { mutate: setReportSeen } = useSetReportSeenMutation();
   const { mutateAsync: respondToReportMutation } = useRespondToReportMutation();
   const { mutateAsync: deleteReportMutation } = useDeleteReportMutation();
   const { data: modalReport } = useReportByIdQuery(selectedReportId);
 
-  const reports = data?.results ?? [];
-  const pageCount = data?.pageCount ?? 0;
-  const reportsLoading = isFetching;
-
-  const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget as ReportFilterForm;
-    const dateFrom = dateBEFormatter(fromDate);
-    const dateTo = dateBEFormatter(toDate);
-    let id = "%";
-    let receipt = "%";
-    let user = "%";
-    let request = "%";
-
-    if (form.id.value !== "") {
-      id = form.id.value;
-    }
-    if (form.request.value.trim() !== "") {
-      request = form.request.value.trim();
-    }
-    if (form.user && form.user.value.trim() !== "") {
-      user = form.user.value.trim();
-    }
-    if (form.receipt.value.trim() !== "") {
-      receipt = form.receipt.value.trim();
-    }
-
-    setSearchOpen(false);
-
-    setSearchObj({
-      dateFrom: dateFrom,
-      dateTo: dateTo,
-      id: id,
-      receipt: receipt,
-      user: user,
-      request: request,
+  // "Neviđen odgovor" ima smisla samo za korisnika koji je podneo prijavu
+  const statusOptions = isAdmin
+    ? REPORT_STATUS_OPTIONS.filter((option) => option.value !== "nevidjen")
+    : REPORT_STATUS_OPTIONS;
+  const chips: FilterChip[] = [];
+  if (params.od || params.do) {
+    chips.push({
+      key: "period",
+      label: `Period: ${formatDateRange(fromIsoDates(params.od, params.do))}`,
+      onRemove: () => setParams({ od: undefined, do: undefined }),
     });
-  };
+  }
+  if (params.status) {
+    chips.push({
+      key: "status",
+      label: `Status: ${findOption(REPORT_STATUS_OPTIONS, params.status)?.label}`,
+      onRemove: () => setParams({ status: undefined }),
+    });
+  }
 
   // Korisnik je video odgovor na zatvorenu prijavu čim se ona učita u modalu
   useEffect(() => {
@@ -210,127 +151,85 @@ const Reports = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div data-legacy>
-      <div className="l-container">
-        <div className="reports">
-          <h1 className="u-pt-1 u-pb-3">Pregled prijava</h1>
-          <div className="reports__search u-mb-1">
-            <div
-              className={
-                searchOpen
-                  ? userRole !== "REGULAR"
-                    ? "reports__search-wrapper reports__search-wrapper--open reports__search-wrapper--special"
-                    : "reports__search-wrapper reports__search-wrapper--open"
-                  : userRole !== "REGULAR"
-                    ? "reports__search-wrapper reports__search-wrapper--special"
-                    : "reports__search-wrapper"
-              }
-            >
-              <h2
-                className="reports__search-title u-pb-2"
-                onClick={() => setSearchOpen(!searchOpen)}
-              >
-                Pretraga <i className="arrow arrow--down"></i>
-              </h2>
-              <form className="reports__search-fields" onSubmit={applyFilters}>
-                <div className="reports__search-fields-wrapper">
-                  <FormGroup name="id" text="ID" type="number" inline={true} />
-                  <FormGroup
-                    name="request"
-                    text="Tekst prijave"
-                    type="text"
-                    inline={true}
-                  />
-                  <FormGroup
-                    name="receipt"
-                    text="ID računa"
-                    type="number"
-                    inline={true}
-                  />
-                  {userRole !== "REGULAR" && (
-                    <FormGroup
-                      name="user"
-                      text="Korisnik"
-                      type="text"
-                      inline={true}
-                    />
-                  )}
-                  <div className="reports__search-date-wrapper">
-                    <span className="reports__search-lbl">Datum od</span>
-                    <DatePicker
-                      selected={fromDate}
-                      onChange={(date: Date | null) => {
-                        if (date) {
-                          setFromDate(date);
-                        }
-                      }}
-                      selectsStart
-                      startDate={fromDate}
-                      endDate={toDate}
-                      dateFormat="d/MM/yyyy"
-                      popperPlacement="bottom-start"
-                    />
-                  </div>
-                  <div className="reports__search-date-wrapper">
-                    <span className="reports__search-lbl">Datum do</span>
-                    <DatePicker
-                      selected={toDate}
-                      onChange={(date: Date | null) => {
-                        if (date) {
-                          setToDate(date);
-                        }
-                      }}
-                      selectsEnd
-                      startDate={fromDate}
-                      endDate={toDate}
-                      minDate={fromDate}
-                      dateFormat="d/MM/yyyy"
-                      popperPlacement="bottom-start"
-                    />
-                  </div>
-                </div>
-                <button
-                  className="btn btn-primary btn-round u-mb-2"
-                  type="submit"
-                >
-                  Pretraži
-                </button>
-              </form>
-            </div>
-          </div>
-          <div className="reports__sort u-mb-3">
-            <h4 className="reports__sort-title">Sortiraj po: </h4>
-            <div className="reports__sort-wrapper">
-              <Dropdown
-                options={sortByOptions}
-                onChange={(value) => setSortBy(String(value.value))}
-                value={sortBy}
-                placeholder="Izaberite opciju"
+    <>
+      <PageContainer>
+        <PageHeader
+          title={isAdmin ? "Prijave" : "Moje prijave"}
+          description={
+            isAdmin
+              ? "Prijave nepravilnosti na računima svih korisnika."
+              : "Vaše prijave nepravilnosti na računima i odgovori na njih."
+          }
+        />
+        <ListToolbar
+          id="prijave"
+          search={{
+            label: "Pretraga prijava",
+            placeholder: isAdmin
+              ? "Tekst prijave, korisnik, ID prijave ili računa"
+              : "Tekst prijave, ID prijave ili računa",
+            value: params.q,
+            onChange: (q) => setParams({ q }, { replace: true }),
+          }}
+          sort={{
+            options: REPORT_SORT_OPTIONS,
+            value: params.sort,
+            onChange: (sort) => setParams({ sort }),
+          }}
+          filters={
+            <>
+              <PeriodFilter
+                id="prijave-period"
+                from={params.od}
+                to={params.do}
+                onChange={(from, to) => setParams({ od: from, do: to })}
               />
-              <Dropdown
-                options={sortTypeOptions}
-                onChange={(value) => setSortType(String(value.value))}
-                value={sortType}
-                placeholder="Izaberite opciju"
+              <ChoiceFilter
+                id="prijave-status"
+                label="Status"
+                options={statusOptions}
+                value={params.status}
+                onChange={(status) =>
+                  setParams({
+                    status: findOption(REPORT_STATUS_OPTIONS, status)?.value,
+                  })
+                }
               />
-            </div>
-          </div>
-          {reportsLoading ? (
-            <div className="reports__items-empty">
-              <Spinner />
-            </div>
-          ) : reports.length === 0 ? (
-            <div className="reports__items-no-results">
-              <h4>
-                {isError
-                  ? "Prijave nisu učitane, pokušajte ponovo."
-                  : "Nije pronađena nijedna prijava."}
-              </h4>
-            </div>
-          ) : (
-            <div className="reports__items">
-              {reports.map((report) => {
-                return (
+            </>
+          }
+          chips={chips}
+          onClearFilters={() =>
+            setParams({ od: undefined, do: undefined, status: undefined })
+          }
+          onClearAll={() => clearFilters()}
+          resultCount={reportsQuery.data?.count}
+        />
+        <ListResults
+          query={reportsQuery}
+          page={page}
+          onPageCorrection={(nextPage) => setPage(nextPage, { replace: true })}
+          getPageHref={getPageHref}
+          countForms={{
+            one: "Pronađena {n} prijava",
+            few: "Pronađene {n} prijave",
+            other: "Pronađeno {n} prijava",
+          }}
+          filtered={params.q !== undefined || chips.length > 0}
+          onClearFilters={() => clearFilters()}
+          emptyTitle={
+            isAdmin ? "Još nema nijedne prijave" : "Još nemate nijednu prijavu"
+          }
+          emptyDescription={
+            isAdmin
+              ? undefined
+              : "Nepravilnost na računu prijavljujete iz detalja računa."
+          }
+          errorTitle="Prijave nisu učitane"
+        >
+          {(reports) => (
+            <div data-legacy>
+              <div className="reports__items">
+                {reports.map((report) => (
                   <ReportCard
                     key={report.id}
                     id={report.id}
@@ -342,135 +241,130 @@ const Reports = () => {
                     username={report.username}
                     openModal={openModal}
                   />
-                );
-              })}
+                ))}
+              </div>
             </div>
           )}
-          {!reportsLoading && pageCount > 1 && (
-            <Paginator
-              pageCount={pageCount}
-              activePage={pageNum}
-              path="/prijave"
-            />
-          )}
-        </div>
-      </div>
-      {modalOpen && (
-        <div className="modal">
-          {modalReport?.request ? (
-            <div className="modal__content">
-              <Report reportInfo={modalReport} />
-              {!modalReport?.response && (
-                <>
-                  {userRole === "REGULAR" ? (
-                    <div className="modal__options modal__options--single">
-                      {!deletionOpen ? (
-                        <button
-                          className="btn btn-primary btn-primary--red btn-round"
-                          onClick={() => setDeletionOpen(true)}
-                        >
-                          Obriši prijavu
-                        </button>
-                      ) : (
-                        <div className="modal__deletion">
-                          <h4 className="modal__deletion-title">
-                            Brisanje prijave
-                          </h4>
-                          <p className="modal__deletion-text">
-                            Da li ste sigurni da želite da obrišete prijavu?
-                          </p>
-                          <div className="modal__deletion-btn-group">
-                            <button
-                              className="btn btn-primary btn-primary--gray btn-round"
-                              onClick={() => setDeletionOpen(false)}
-                            >
-                              Odustani
-                            </button>
-                            <button
-                              className="btn btn-primary btn-primary--red btn-round"
-                              onClick={() => {
-                                if (modalReport?.id !== undefined) {
-                                  deleteReport(modalReport.id);
-                                }
-                              }}
-                            >
-                              Obriši
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="modal__options modal__options--single">
-                      {!responseOpen ? (
-                        <button
-                          className="btn btn-primary btn-primary--yellow btn-round"
-                          onClick={() => setResponseOpen(true)}
-                        >
-                          Odgovori na prijavu
-                        </button>
-                      ) : (
-                        <div className="modal__deletion">
-                          <h4 className="modal__deletion-title">
-                            Odgovor na prijavu
-                          </h4>
-                          <form
-                            className="report__form"
-                            onSubmit={sendResponse}
+        </ListResults>
+      </PageContainer>
+      <div data-legacy>
+        {modalOpen && (
+          <div className="modal">
+            {modalReport?.request ? (
+              <div className="modal__content">
+                <Report reportInfo={modalReport} />
+                {!modalReport?.response && (
+                  <>
+                    {userRole === "REGULAR" ? (
+                      <div className="modal__options modal__options--single">
+                        {!deletionOpen ? (
+                          <button
+                            className="btn btn-primary btn-primary--red btn-round"
+                            onClick={() => setDeletionOpen(true)}
                           >
-                            <textarea
-                              className="report__form-field"
-                              name="repmsg"
-                              id="repmsg"
-                              placeholder="Ukratko odgovorite na prijavu..."
-                            ></textarea>
-                            <span
-                              className={
-                                responseValidation === ""
-                                  ? "u-d-none"
-                                  : "form__error report__form-error"
-                              }
+                            Obriši prijavu
+                          </button>
+                        ) : (
+                          <div className="modal__deletion">
+                            <h4 className="modal__deletion-title">
+                              Brisanje prijave
+                            </h4>
+                            <p className="modal__deletion-text">
+                              Da li ste sigurni da želite da obrišete prijavu?
+                            </p>
+                            <div className="modal__deletion-btn-group">
+                              <button
+                                className="btn btn-primary btn-primary--gray btn-round"
+                                onClick={() => setDeletionOpen(false)}
+                              >
+                                Odustani
+                              </button>
+                              <button
+                                className="btn btn-primary btn-primary--red btn-round"
+                                onClick={() => {
+                                  if (modalReport?.id !== undefined) {
+                                    deleteReport(modalReport.id);
+                                  }
+                                }}
+                              >
+                                Obriši
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="modal__options modal__options--single">
+                        {!responseOpen ? (
+                          <button
+                            className="btn btn-primary btn-primary--yellow btn-round"
+                            onClick={() => setResponseOpen(true)}
+                          >
+                            Odgovori na prijavu
+                          </button>
+                        ) : (
+                          <div className="modal__deletion">
+                            <h4 className="modal__deletion-title">
+                              Odgovor na prijavu
+                            </h4>
+                            <form
+                              className="report__form"
+                              onSubmit={sendResponse}
                             >
-                              {responseValidation}
-                            </span>
-                            <button
-                              className="btn btn-primary btn-primary--gray btn-round report__form-btn"
-                              type="button"
-                              onClick={() => {
-                                setResponseOpen(false);
-                                setResponseValidation("");
-                              }}
-                            >
-                              Odustani
-                            </button>
-                            <button
-                              className="btn btn-primary btn-primary--yellow btn-round report__form-btn"
-                              type="submit"
-                            >
-                              Odgovori
-                            </button>
-                          </form>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="modal-empty">
-              <Spinner />
-            </div>
-          )}
-          <span
-            className="close"
-            onClick={() => {
-              resetModal();
-            }}
-          ></span>
-        </div>
-      )}
-    </div>
+                              <textarea
+                                className="report__form-field"
+                                name="repmsg"
+                                id="repmsg"
+                                placeholder="Ukratko odgovorite na prijavu..."
+                              ></textarea>
+                              <span
+                                className={
+                                  responseValidation === ""
+                                    ? "u-d-none"
+                                    : "form__error report__form-error"
+                                }
+                              >
+                                {responseValidation}
+                              </span>
+                              <button
+                                className="btn btn-primary btn-primary--gray btn-round report__form-btn"
+                                type="button"
+                                onClick={() => {
+                                  setResponseOpen(false);
+                                  setResponseValidation("");
+                                }}
+                              >
+                                Odustani
+                              </button>
+                              <button
+                                className="btn btn-primary btn-primary--yellow btn-round report__form-btn"
+                                type="submit"
+                              >
+                                Odgovori
+                              </button>
+                            </form>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="modal-empty">
+                <Spinner />
+              </div>
+            )}
+            <span
+              className="close"
+              onClick={() => {
+                resetModal();
+              }}
+            ></span>
+          </div>
+        )}
+      </div>
+    </>
   );
 };
 

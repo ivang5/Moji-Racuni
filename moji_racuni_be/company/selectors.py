@@ -7,15 +7,20 @@ from django.db.models import Count, DecimalField, Exists, IntegerField, OuterRef
 from django.db.models.functions import Coalesce
 
 from company.models import Company, CompanyType
-from moji_racuni_be.listing import NO_FILTER, contains, ordering
+from moji_racuni_be.listing import ordering, search
 from receipt.models import Receipt
 from receipt.selectors import base_receipts, is_admin
 
-COMPANY_ORDER_COLUMNS = {
-    "tin": "tin",
+#* Vrednosti parametra `sort` (bez "-") -> kolona; "type" je naziv tipa koji je korisnik dodelio preduzeću
+COMPANY_SORT_COLUMNS = {
     "name": "name",
+    "tin": "tin",
+    "visits": "visits",
     "type": "ownType",
 }
+
+#* Vrednost filtera `type` za preduzeća kojima korisnik nije dodelio tip
+NO_TYPE = "none"
 
 
 def _own_types(user):
@@ -45,22 +50,24 @@ def with_own_type(companies, user):
 
 def filter_companies(user, params):
     """
-    params: validirani parametri (name, tin, type, orderBy, ascendingOrder). ADMIN vidi sva preduzeća,
-    REGULAR samo ona u kojima ima račun. Tipovi su lični: pretraga i sortiranje po tipu koriste samo
-    tipove trenutnog korisnika. Red liste ima tip korisnika i broj poseta.
+    params: validirani parametri liste (q, type, sort), svi opcioni. ADMIN vidi sva preduzeća, REGULAR samo ona
+    u kojima ima račun. Tipovi su lični: filter i sortiranje po tipu koriste samo tipove trenutnog korisnika.
+    Red liste ima tip korisnika i broj poseta.
     """
     companies = Company.objects.all()
     if not is_admin(user):
         companies = companies.filter(Exists(Receipt.objects.filter(user=user, companyUnit__company=OuterRef("pk"))))
-    companies = contains(companies, "name", params["name"])
-    if params["tin"] != NO_FILTER:
-        companies = companies.filter(tin__contains=params["tin"])
+    companies = search(companies, params.get("q"), text=("name",), prefix=("tin",))
     own_types = _own_types(user).filter(company=OuterRef("pk"))
-    if params["type"] != NO_FILTER:
-        companies = companies.filter(Exists(own_types.filter(name__icontains=params["type"])))
+    company_type = params.get("type")
+    if company_type == NO_TYPE:
+        companies = companies.filter(~Exists(own_types))
+    elif company_type is not None:
+        companies = companies.filter(Exists(own_types.filter(pk=company_type)))
     #* Preduzeće ima najviše jedan tip korisnika (dodela tipa zamenjuje prethodni)
     companies = companies.annotate(ownType=Subquery(own_types.order_by("name").values("name")[:1]), visits=_visits(user))
-    order = ordering(params["orderBy"], params["ascendingOrder"], COMPANY_ORDER_COLUMNS, "name")
+    #* Preduzeća bez tipa su na kraju i kod sortiranja po tipu
+    order = ordering(params["sort"], COMPANY_SORT_COLUMNS, then=("name",), nulls_last=("type",))
     return with_own_type(companies.order_by(*order), user)
 
 

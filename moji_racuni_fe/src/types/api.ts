@@ -65,7 +65,7 @@ export type ReportPage = Schemas["PaginatedReportList"];
 export type CompanyPage = Schemas["PaginatedCompanyListList"];
 export type UserPage = Schemas["PaginatedUserList"];
 
-// U poljima pretrage "%" znači "bez filtera"
+// Parametri lista (pretraga `q`, filteri, `sort`, `page`) su opcioni; parametar koji nije poslat ne filtrira
 export type ReceiptFilterParams = QueryOf<"receipts_list">;
 export type ReportFilterParams = QueryOf<"reports_list">;
 export type CompanyFilterParams = QueryOf<"companies_list">;

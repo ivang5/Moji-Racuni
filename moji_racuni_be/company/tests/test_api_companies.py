@@ -21,7 +21,6 @@ from receipt.tests.factories import ReceiptFactory
 pytestmark = pytest.mark.django_db
 
 LIST_URL = "/api/companies/"
-COMPANY_FILTER_ALL = {"name": "%", "tin": "%", "type": "%", "orderBy": "name", "ascendingOrder": "asc"}
 
 
 def _tins(rows):
@@ -113,13 +112,13 @@ def test_old_company_detail_endpoints_are_removed(alice_client, stats_data, path
 def test_companies_list_regular_sees_only_visited_companies(alice_client, stats_data):
     d = stats_data
 
-    response = alice_client.get(LIST_URL, COMPANY_FILTER_ALL)
+    response = alice_client.get(LIST_URL)
 
     assert response.status_code == 200
     body = response.json()
     assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 2)
     #* Gama Pekara (samo bob) se ne vidi. Red ima sopstveni tip i broj poseta (kartica ne šalje
-    #* dodatne zahteve); preduzeće bez slike ima image null (ranije "")
+    #* dodatne zahteve); preduzeće bez slike ima image null (ranije ""). Podrazumevano po nazivu.
     assert_json(body["results"], [
         {"tin": 100000001, "name": "Alfa Market", "image": None, "type": _type(d.alice_market), "visits": 4},
         {"tin": 100000002, "name": "Beta Apoteka", "image": None, "type": _type(d.alice_apoteka), "visits": 1},
@@ -129,19 +128,19 @@ def test_companies_list_regular_sees_only_visited_companies(alice_client, stats_
 def test_companies_list_image_is_absolute_url(alice_client, stats_data):
     Company.objects.filter(tin=stats_data.c1.tin).update(image="images/logo.png")
 
-    rows = alice_client.get(LIST_URL, COMPANY_FILTER_ALL).json()["results"]
+    rows = alice_client.get(LIST_URL).json()["results"]
 
     assert rows[0]["image"] == "http://testserver/media/images/logo.png"
 
 
 def test_companies_list_old_filter_path_is_removed(regular_client):
-    assert regular_client.get("/api/companies/filter/", COMPANY_FILTER_ALL).status_code == 404
+    assert regular_client.get("/api/companies/filter/").status_code == 404
 
 
 def test_companies_list_admin_sees_all_companies(admin_api_client, stats_data):
     CompanyFactory(tin=100000009, name="Bez računa")
 
-    rows = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "ascendingOrder": "desc"}).json()["results"]
+    rows = admin_api_client.get(LIST_URL, {"sort": "-name"}).json()["results"]
 
     #* Gama Pekara > Bez računa > Beta Apoteka > Alfa Market; ADMIN nema tipove, posete su svih korisnika
     assert _tins(rows) == [100000003, 100000009, 100000002, 100000001]
@@ -151,41 +150,73 @@ def test_companies_list_admin_sees_all_companies(admin_api_client, stats_data):
 @pytest.mark.parametrize(
     "params, expected",
     [
-        pytest.param({"name": "BETA"}, [100000002], id="naziv-case-insensitive"),
-        pytest.param({"tin": "0002"}, [100000002], id="deo-pib-a"),
-        pytest.param({"type": "market"}, [100000001], id="sopstveni-tip"),
-        pytest.param({"orderBy": "tin", "ascendingOrder": "desc"}, [100000002, 100000001], id="sort-pib-desc"),
+        pytest.param({"q": "BETA"}, [100000002], id="naziv-case-insensitive"),
+        pytest.param({"q": "apoteka"}, [100000002], id="deo-naziva"),
+        pytest.param({"q": "100000002"}, [100000002], id="pib"),
+        pytest.param({"q": "10000000"}, [100000001, 100000002], id="pocetak-pib-a"),
+        #* PIB se traži od početka (ranije bilo gde u PIB-u)
+        pytest.param({"q": "0002"}, [], id="sredina-pib-a"),
+        pytest.param({"type": "none"}, [], id="bez-tipa"),
+        pytest.param({"sort": "-tin"}, [100000002, 100000001], id="sort-pib-opadajuce"),
+        pytest.param({"sort": "-visits"}, [100000001, 100000002], id="sort-najvise-poseta"),
+        pytest.param({"sort": "visits"}, [100000002, 100000001], id="sort-najmanje-poseta"),
     ],
 )
 def test_companies_list_params(alice_client, stats_data, params, expected):
-    rows = alice_client.get(LIST_URL, {**COMPANY_FILTER_ALL, **params}).json()["results"]
+    rows = alice_client.get(LIST_URL, params).json()["results"]
 
     assert _tins(rows) == expected
 
 
-def test_companies_list_by_type_uses_only_own_types(alice_client, auth_client, stats_data):
-    #* "Prodavnica" je bob-ov tip (Alfa Market, Gama Pekara)
-    assert alice_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["results"] == []
+def test_companies_list_by_own_type(alice_client, stats_data):
+    rows = alice_client.get(LIST_URL, {"type": stats_data.alice_market.id}).json()["results"]
 
-    bob_rows = auth_client(stats_data.bob).get(LIST_URL, {**COMPANY_FILTER_ALL, "type": "prodavnica"}).json()["results"]
+    assert _tins(rows) == [100000001]
+
+
+def test_companies_list_by_type_uses_only_own_types(alice_client, auth_client, stats_data):
+    #* "Prodavnica" je bob-ov tip (Alfa Market, Gama Pekara); tuđi tip ne daje nijedno preduzeće
+    prodavnica = stats_data.bob_prodavnica.id
+    assert alice_client.get(LIST_URL, {"type": prodavnica}).json()["results"] == []
+
+    bob_rows = auth_client(stats_data.bob).get(LIST_URL, {"type": prodavnica}).json()["results"]
     assert _tins(bob_rows) == [100000001, 100000003]
     assert {row["type"]["name"] for row in bob_rows} == {"Prodavnica"}
 
 
-def test_companies_list_sort_by_type_uses_own_types(auth_client, stats_data):
+def test_companies_list_without_own_type(auth_client, stats_data):
+    #* Beta Apoteka ima samo alice-in tip, pa je za boba bez tipa
+    d = stats_data
+    ReceiptFactory(user=d.bob, companyUnit=d.u3)
+
+    rows = auth_client(d.bob).get(LIST_URL, {"type": "none"}).json()["results"]
+
+    assert _tins(rows) == [100000002]
+    assert rows[0]["type"] is None
+
+
+@pytest.mark.parametrize(
+    "sort, expected",
+    [
+        #* bob: Gama Pekara "Ananas", Alfa Market "Prodavnica"; Beta Apoteka bez svog tipa je na kraju u oba smera
+        pytest.param("type", [100000003, 100000001, 100000002], id="rastuce"),
+        pytest.param("-type", [100000001, 100000003, 100000002], id="opadajuce"),
+    ],
+)
+def test_companies_list_sort_by_type_uses_own_types(auth_client, stats_data, sort, expected):
     d = stats_data
     client = auth_client(d.bob)
     d.c3.type.set([CompanyTypeFactory(user=d.bob, name="Ananas")])
     ReceiptFactory(user=d.bob, companyUnit=d.u3)
 
-    rows = client.get(LIST_URL, {**COMPANY_FILTER_ALL, "orderBy": "type", "ascendingOrder": "asc"}).json()["results"]
+    rows = client.get(LIST_URL, {"sort": sort}).json()["results"]
 
-    #* bob: Beta Apoteka bez svog tipa (NULL prvi), Gama Pekara "Ananas", Alfa Market "Prodavnica"
-    assert _tins(rows) == [100000002, 100000003, 100000001]
+    assert _tins(rows) == expected
 
 
 def test_company_with_types_of_several_users_is_listed_once(admin_api_client, stats_data):
-    rows = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "orderBy": "type"}).json()["results"]
+    #* ADMIN nema tipove: isti (prazan) tip, pa po nazivu
+    rows = admin_api_client.get(LIST_URL, {"sort": "type"}).json()["results"]
 
     assert _tins(rows) == [100000001, 100000002, 100000003]
 
@@ -194,8 +225,8 @@ def test_companies_list_pagination(admin_api_client):
     for i in range(13):
         CompanyFactory(tin=100000100 + i, name=f"Preduzeće {i:02d}")
 
-    page1 = admin_api_client.get(LIST_URL, COMPANY_FILTER_ALL).json()
-    page2 = admin_api_client.get(LIST_URL, {**COMPANY_FILTER_ALL, "page": 2}).json()
+    page1 = admin_api_client.get(LIST_URL).json()
+    page2 = admin_api_client.get(LIST_URL, {"page": 2}).json()
 
     assert (page1["pageCount"], page1["count"], len(page1["results"])) == (2, 13, 12)
     assert (page2["page"], _tins(page2["results"])) == (2, [100000112])
@@ -211,17 +242,38 @@ def test_companies_list_query_count_does_not_depend_on_rows(auth_client, regular
     client = auth_client(regular_user)
 
     with django_assert_num_queries(4):
-        rows = client.get(LIST_URL, COMPANY_FILTER_ALL).json()["results"]
+        rows = client.get(LIST_URL, {"q": "preduzeće", "sort": "type"}).json()["results"]
 
     assert len(rows) == companies_count
     assert all(row["type"] and row["visits"] == 1 for row in rows)
 
 
-def test_companies_list_without_required_params_returns_400(regular_client):
-    response = regular_client.get(LIST_URL, {"name": "%"})
+@pytest.mark.parametrize(
+    "params, field",
+    [
+        pytest.param({"type": "market"}, "type", id="naziv-tipa-umesto-id-ja"),
+        pytest.param({"type": "-1"}, "type", id="negativan-id-tipa"),
+        pytest.param({"type": "1" * 19}, "type", id="predugacak-id-tipa"),
+        pytest.param({"sort": "visit"}, "sort", id="nepoznat-sort"),
+        pytest.param({"q": "x" * 101}, "q", id="predugacka-pretraga"),
+    ],
+)
+def test_companies_list_with_invalid_params_returns_400(regular_client, params, field):
+    response = regular_client.get(LIST_URL, params)
 
     assert response.status_code == 400
-    assert set(response.json()["fieldErrors"]) == {"tin", "type", "orderBy", "ascendingOrder"}
+    assert list(response.json()["fieldErrors"]) == [field]
+
+
+def test_companies_list_type_error_is_in_serbian(regular_client):
+    response = regular_client.get(LIST_URL, {"type": "market"})
+
+    assert response.json()["fieldErrors"] == {"type": ['Očekivan je id tipa ili "none".']}
+
+
+@pytest.mark.parametrize("type_id", ["999999999999999999", "0"])
+def test_companies_list_by_unknown_type_finds_nothing(alice_client, stats_data, type_id):
+    assert alice_client.get(LIST_URL, {"type": type_id}).json()["results"] == []
 
 
 # ----------------------------------------------------------

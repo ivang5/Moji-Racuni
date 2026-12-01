@@ -19,18 +19,6 @@ REPORT_FIELDS = {"id", "date", "request", "response", "closed", "seen", "receipt
 
 LIST_URL = "/api/reports/"
 
-FILTER_ALL = {
-    "dateFrom": "2025-01-01",
-    "dateTo": "2025-12-31",
-    "id": "%",
-    "receipt": "%",
-    "user": "%",
-    "request": "%",
-    "orderBy": "date",
-    "ascendingOrder": "asc",
-}
-
-
 @pytest.fixture
 def reports(regular_user, other_regular_user):
     """r1, r2 = prijave korisnika `regular` (otvorena; zatvorena sa odgovorom), r3 = prijava `other_regular`."""
@@ -53,20 +41,21 @@ def _ids(rows):
 
 def test_reports_list_old_filter_path_is_removed(regular_client, reports):
     #* Lista je na korenu resursa; ranije /api/reports/filter/
-    assert regular_client.get("/api/reports/filter/", FILTER_ALL).status_code == 404
+    assert regular_client.get("/api/reports/filter/").status_code == 404
 
 
-def test_reports_filter_regular(regular_client, reports):
+def test_reports_list_regular(regular_client, reports):
     r1, r2, _ = reports
 
-    response = regular_client.get(LIST_URL, FILTER_ALL)
+    response = regular_client.get(LIST_URL)
 
     assert response.status_code == 200
     body = response.json()
     assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 2)
-    assert _ids(body["results"]) == [r1.id, r2.id]
+    #* Svi parametri su opcioni; podrazumevano od najnovije prijave
+    assert _ids(body["results"]) == [r2.id, r1.id]
     #* Isti oblik kao detalj: bool true/false, datum sa pomakom lokalne zone; username podnosioca
-    assert_json(body["results"][1], {
+    assert_json(body["results"][0], {
         "id": r2.id,
         "date": "2025-04-02T11:00:00+02:00",
         "request": "Nedostaje stavka",
@@ -79,88 +68,95 @@ def test_reports_filter_regular(regular_client, reports):
     })
 
 
-def test_reports_filter_admin(admin_api_client, reports):
-    r1, r2, r3 = reports
-
-    all_rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "ascendingOrder": "desc"}).json()["results"]
-    by_user = admin_api_client.get(LIST_URL, {**FILTER_ALL, "user": "other"}).json()["results"]
-    by_request = admin_api_client.get(LIST_URL, {**FILTER_ALL, "request": "Pogrešan"}).json()["results"]
-    by_receipt = admin_api_client.get(LIST_URL, {**FILTER_ALL, "receipt": r2.receipt_id}).json()["results"]
-
-    assert _ids(all_rows) == [r3.id, r2.id, r1.id]
-    assert _ids(by_user) == [r3.id]
-    assert _ids(by_request) == [r1.id, r3.id]
-    assert _ids(by_receipt) == [r2.id]
-
-
 @pytest.mark.parametrize(
     "params, expected",
     [
-        pytest.param({"user": "OTHER"}, ["r3"], id="korisnik-velika-slova"),
-        pytest.param({"request": "POGREŠAN"}, ["r1", "r3"], id="prijava-velika-slova"),
-        pytest.param({"request": "pogresan"}, ["r1", "r3"], id="prijava-bez-dijakritika"),
+        pytest.param({}, ["r3", "r2", "r1"], id="sve"),
+        pytest.param({"q": "other"}, ["r3"], id="korisnik"),
+        pytest.param({"q": "OTHER"}, ["r3"], id="korisnik-velika-slova"),
+        pytest.param({"q": "Pogrešan"}, ["r3", "r1"], id="tekst-prijave"),
+        pytest.param({"q": "POGREŠAN"}, ["r3", "r1"], id="prijava-velika-slova"),
+        pytest.param({"q": "pogresan"}, ["r3", "r1"], id="prijava-bez-dijakritika"),
+        pytest.param({"q": "ПОГРЕШАН"}, ["r3", "r1"], id="prijava-cirilicom"),
+        #* "_" nije džoker: nalazi samo korisničko ime "other_regular"
+        pytest.param({"q": "_"}, ["r3"], id="donja-crta-doslovno"),
+        pytest.param({"status": "open"}, ["r3", "r1"], id="otvorene"),
+        pytest.param({"status": "closed"}, ["r2"], id="zatvorene"),
+        pytest.param({"status": "unseen"}, ["r2"], id="nevidjen-odgovor"),
+        pytest.param({"dateFrom": "2025-04-02"}, ["r3", "r2"], id="samo-datum-od"),
+        pytest.param({"dateTo": "2025-04-02"}, ["r1"], id="samo-datum-do"),
+        pytest.param({"dateFrom": "2025-04-02", "dateTo": "2025-04-03"}, ["r2"], id="period"),
+        pytest.param({"q": "pogrešan", "status": "open", "dateFrom": "2025-04-02"}, ["r3"], id="kombinacija"),
+        pytest.param({"sort": "date"}, ["r1", "r2", "r3"], id="sort-najstarije"),
+        #* Isti status: novija prijava prva
+        pytest.param({"sort": "closed"}, ["r3", "r1", "r2"], id="sort-otvorene-prvo"),
+        pytest.param({"sort": "-closed"}, ["r2", "r3", "r1"], id="sort-zatvorene-prvo"),
     ],
 )
-def test_reports_filter_admin_is_case_and_accent_insensitive(admin_api_client, reports, params, expected):
+def test_reports_list_admin_params(admin_api_client, reports, params, expected):
     #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente (š = s)
     by_name = dict(zip(["r1", "r2", "r3"], reports))
 
-    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, **params}).json()["results"]
+    rows = admin_api_client.get(LIST_URL, params).json()["results"]
 
     assert _ids(rows) == [by_name[name].id for name in expected]
 
 
-def test_reports_filter_regular_cannot_filter_by_other_users(regular_client, reports):
-    #* Za REGULAR se parametar user ignoriše, vide se samo sopstvene prijave
-    rows = regular_client.get(LIST_URL, {**FILTER_ALL, "user": "other"}).json()["results"]
+def test_reports_list_by_id_of_report_or_receipt(admin_api_client, reports):
+    #* Ceo broj je id prijave ili id računa
+    r1, r2, r3 = reports
+    q = r2.receipt_id
+    expected = [r.id for r in (r3, r2, r1) if q in (r.id, r.receipt_id)]
 
-    assert _ids(rows) == [reports[0].id, reports[1].id]
+    rows = admin_api_client.get(LIST_URL, {"q": q}).json()["results"]
+
+    assert r2.id in _ids(rows)
+    assert _ids(rows) == expected
 
 
-def test_reports_filter_without_required_params_returns_400(regular_client):
-    params = dict(FILTER_ALL)
-    del params["request"]
+def test_reports_list_unseen_status_excludes_seen_responses(regular_client, reports):
+    r2 = reports[1]
+    r2.seen = True
+    r2.save(update_fields=["seen"])
 
-    response = regular_client.get(LIST_URL, params)
+    assert regular_client.get(LIST_URL, {"status": "unseen"}).json()["results"] == []
+    assert _ids(regular_client.get(LIST_URL, {"status": "closed"}).json()["results"]) == [r2.id]
+
+
+def test_reports_list_regular_cannot_search_by_username(regular_client, reports):
+    #* REGULAR vidi samo svoje prijave; korisničko ime se ne pretražuje (ni sopstveno)
+    assert regular_client.get(LIST_URL, {"q": "other"}).json()["results"] == []
+    assert regular_client.get(LIST_URL, {"q": "regular"}).json()["results"] == []
+
+
+def test_reports_list_regular_sees_only_own_reports(regular_client, reports):
+    rows = regular_client.get(LIST_URL, {"q": "Pogrešan"}).json()["results"]
+
+    assert _ids(rows) == [reports[0].id]
+
+
+@pytest.mark.parametrize(
+    "params, field",
+    [
+        pytest.param({"dateFrom": "2025-02-30"}, "dateFrom", id="nepostojeci-datum"),
+        pytest.param({"dateFrom": "2025-05-01", "dateTo": "2025-04-01"}, "dateTo", id="od-posle-do"),
+        pytest.param({"status": "seen"}, "status", id="nepoznat-status"),
+        #* Sortiranje po korisniku i tekstu prijave više ne postoji (lista ga nije nudila)
+        pytest.param({"sort": "username"}, "sort", id="sort-korisnik"),
+        pytest.param({"sort": "request"}, "sort", id="sort-tekst"),
+        pytest.param({"q": "x" * 101}, "q", id="predugacka-pretraga"),
+    ],
+)
+def test_reports_list_with_invalid_params_returns_400(admin_api_client, params, field):
+    response = admin_api_client.get(LIST_URL, params)
 
     assert response.status_code == 400
-    assert response.json()["fieldErrors"] == {"request": ["Parametar je obavezan."]}
+    assert list(response.json()["fieldErrors"]) == [field]
 
 
-def test_reports_filter_with_invalid_date_returns_400(regular_client):
-    response = regular_client.get(LIST_URL, {**FILTER_ALL, "dateFrom": "2025-02-30"})
-
-    assert response.status_code == 400
-    assert list(response.json()["fieldErrors"]) == ["dateFrom"]
-
-
-@pytest.mark.parametrize("field", ["id", "receipt"])
-def test_reports_filter_by_non_numeric_id_finds_nothing(admin_api_client, reports, field):
-    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, field: "x1"}).json()["results"] == []
-
-
-def test_reports_filter_by_exact_id(admin_api_client, reports):
-    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": reports[1].id}).json()["results"]
-
-    assert _ids(rows) == [reports[1].id]
-
-
-def test_reports_filter_regular_cannot_sort_by_username(regular_client, reports):
-    #* Nepoznat orderBy za REGULAR (username) -> sortiranje po datumu
-    rows = regular_client.get(
-        LIST_URL, {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "desc"}
-    ).json()["results"]
-
-    assert _ids(rows) == [reports[1].id, reports[0].id]
-
-
-def test_reports_filter_admin_sorts_by_username(admin_api_client, reports):
-    rows = admin_api_client.get(
-        LIST_URL, {**FILTER_ALL, "orderBy": "username", "ascendingOrder": "asc"}
-    ).json()["results"]
-
-    #* "other_regular" < "regular"; prijave istog korisnika po id-ju
-    assert _ids(rows) == [reports[2].id, reports[0].id, reports[1].id]
+@pytest.mark.parametrize("q", ["x1", "1%", "%"])
+def test_reports_list_search_without_match_finds_nothing(admin_api_client, reports, q):
+    assert admin_api_client.get(LIST_URL, {"q": q}).json()["results"] == []
 
 
 # ----------------------------------------------------------
@@ -456,6 +452,6 @@ def test_reports_list_query_count_does_not_depend_on_rows(admin_api_client, regu
         ReportFactory(receipt__user=regular_user, date=local(2025, 4, 1 + i, 10, 0))
 
     with django_assert_num_queries(3):
-        rows = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"]
+        rows = admin_api_client.get(LIST_URL, {"q": "a", "status": "open"}).json()["results"]
 
     assert [row["username"] for row in rows] == ["regular"] * reports_count

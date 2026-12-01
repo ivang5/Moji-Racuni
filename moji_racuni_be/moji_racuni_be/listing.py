@@ -1,61 +1,62 @@
 """
-Zajednički delovi filtera lista (pretraga i sortiranje); paginacija je u moji_racuni_be/pagination.py.
+Zajednički delovi lista: pretraga (`q`) i sortiranje (`sort`); paginacija je u moji_racuni_be/pagination.py,
+a validacija parametara u moji_racuni_be/query_params.py.
 """
-import logging
 import re
 
-from django.db.models import F
+from django.db.models import F, Q
 
-logger = logging.getLogger(__name__)
+from moji_racuni_be.transliteration import cyrillic_to_latin
 
-#* FE šalje "%" kada polje pretrage nije popunjeno
-NO_FILTER = "%"
+#* Najviše cifara koje se porede sa id-jem (veći broj ne može biti id, a ne bi stao u BIGINT)
+MAX_ID_DIGITS = 18
 
 _DIGITS = re.compile(r"[0-9]+")
 
 
-def exact_or_any(queryset, field, value):
+def search(queryset, q, text=(), exact=(), prefix=()):
     """
-    "%" -> bez filtera; ceo broj -> tačno poklapanje; bilo šta drugo (npr. "12a") -> nema pogodaka.
+    Redovi u kojima se `q` nalazi u bar jednom tekstualnom polju (`text`, deo teksta, bez razlike u velikim
+    slovima i akcentima po collation-u baze; `%` i `_` nisu džokeri). Tekst unet ćirilicom se traži i
+    preslovljen u latinicu (nazivi sa računa se čuvaju latinicom). Ako je `q` ceo broj, traži se i tačno
+    poklapanje sa poljima `exact` (id-jevi) i početak polja `prefix` (PIB). Prazan `q` -> bez filtera.
     """
-    if value == NO_FILTER:
+    if not q:
         return queryset
-    if not _DIGITS.fullmatch(value):
+    terms = dict.fromkeys((q, cyrillic_to_latin(q)))
+    condition = Q()
+    for field in text:
+        for term in terms:
+            condition |= Q(**{f"{field}__icontains": term})
+    if _DIGITS.fullmatch(q):
+        if len(q) <= MAX_ID_DIGITS:
+            for field in exact:
+                condition |= Q(**{field: int(q)})
+        for field in prefix:
+            condition |= Q(**{f"{field}__startswith": q})
+    if not condition:
         return queryset.none()
-    return queryset.filter(**{field: int(value)})
+    return queryset.filter(condition)
 
 
-def contains(queryset, field, value):
-    """"%" -> bez filtera; inače deo teksta (poređenje po collation-u baze: bez razlike u velikim slovima i akcentima)."""
-    if value == NO_FILTER:
-        return queryset
-    return queryset.filter(**{f"{field}__icontains": value})
+def sort_choices(columns):
+    """Dozvoljene vrednosti `sort`: za svako polje "polje" (rastuće) i "-polje" (opadajuće)."""
+    return [choice for name in columns for choice in (name, f"-{name}")]
 
 
-def is_ascending(ascending_order):
-    normalized = str(ascending_order).strip().lower()
-    if normalized in ("asc", "true", "1"):
-        return True
-    if normalized in ("desc", "false", "0"):
-        return False
-    logger.warning("Unsupported ascendingOrder value '%s'. Falling back to 'ASC'.", ascending_order)
-    return True
-
-
-def ordering(order_by, ascending_order, columns, default):
+def ordering(sort, columns, then=(), nulls_last=()):
     """
-    order_by izrazi za orderBy/ascendingOrder iz zahteva. columns: {vrednost orderBy: polje};
-    nepoznata vrednost -> columns[default]. Drugi ključ (pk, isti smer) čini redosled stranica stabilnim.
+    order_by izrazi za validiranu vrednost `sort`. columns: {polje iz `sort`: kolona}; then: ključevi posle
+    izabranog (npr. "-date"; preskaču se ako su ista kolona); nulls_last: polja čije su NULL vrednosti na kraju
+    u oba smera. Poslednji ključ (pk, u smeru izabranog) čini redosled stranica stabilnim.
     """
-    column = columns.get(order_by)
-    if column is None:
-        logger.warning(
-            "Unsupported orderBy value '%s'. Falling back to '%s'. Allowed values: %s",
-            order_by,
-            default,
-            ", ".join(columns),
-        )
-        column = columns[default]
-    if is_ascending(ascending_order):
-        return [F(column).asc(), F("pk").asc()]
-    return [F(column).desc(), F("pk").desc()]
+    descending = sort.startswith("-")
+    name = sort.removeprefix("-")
+    column = columns[name]
+    expression = F(column).desc() if descending else F(column).asc(nulls_last=name in nulls_last or None)
+    order = [expression]
+    for key in then:
+        if key.removeprefix("-") != column:
+            order.append(F(key[1:]).desc() if key.startswith("-") else F(key).asc())
+    order.append(F("pk").desc() if descending else F("pk").asc())
+    return order
