@@ -1,5 +1,5 @@
 """
-Query parametri (period, limit, filteri lista) se validiraju DRF serializer-ima.
+Query parametri (period, limit, pretraga, filteri i sortiranje lista) se validiraju DRF serializer-ima.
 
 View navodi serializer po akciji (`QueryParamsMixin.query_serializer_classes`), a validirane vrednosti
 čita iz `self.params`. Neispravan parametar daje 400 sa porukom po polju; isti serializer opisuje
@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 MAX_LIMIT = 50
+MAX_SEARCH_LENGTH = 100
 
 REQUIRED = "Parametar je obavezan."
 
@@ -26,13 +27,14 @@ class QueryDateField(serializers.DateField):
     }
 
 
-class TextParamField(serializers.CharField):
-    """Obavezan neprazan tekst, bez skraćivanja razmaka (u poljima pretrage "%" znači "bez filtera")."""
+class SearchField(serializers.CharField):
+    """Tekst pretrage liste (`q`); razmaci na krajevima se uklanjaju, a prazan tekst znači "bez pretrage"."""
 
-    default_error_messages = {"required": REQUIRED, "blank": REQUIRED, "null": REQUIRED}
+    default_error_messages = {"max_length": f"Najviše {MAX_SEARCH_LENGTH} znakova."}
 
     def __init__(self, **kwargs):
-        super().__init__(trim_whitespace=False, **kwargs)
+        kwargs.setdefault("help_text", "Pretraga (deo teksta; ceo broj traži i id/PIB)")
+        super().__init__(required=False, allow_blank=True, max_length=MAX_SEARCH_LENGTH, **kwargs)
 
 
 class LimitField(serializers.IntegerField):
@@ -50,14 +52,28 @@ class LimitField(serializers.IntegerField):
 
 
 class PriceField(serializers.DecimalField):
-    default_error_messages = {"invalid": "Mora biti broj.", "required": REQUIRED, "null": REQUIRED}
+    """Opcioni iznos (granica opsega cene) veći ili jednak 0."""
+
+    default_error_messages = {
+        "invalid": "Mora biti broj.",
+        "min_value": "Ne može biti manje od 0.",
+        "max_string_length": "Vrednost je predugačka.",
+    }
 
     def __init__(self, **kwargs):
-        super().__init__(max_digits=None, decimal_places=None, **kwargs)
+        super().__init__(max_digits=None, decimal_places=None, min_value=0, required=False, **kwargs)
 
 
 class QueryChoiceField(serializers.ChoiceField):
     default_error_messages = {"invalid_choice": "Nepodržana vrednost \"{input}\".", "required": REQUIRED}
+
+
+class SortField(QueryChoiceField):
+    """Sortiranje liste: "polje" rastuće, "-polje" opadajuće (dozvoljene vrednosti iz listing.sort_choices)."""
+
+    def __init__(self, choices, default, **kwargs):
+        kwargs.setdefault("help_text", "Polje za sortiranje; prefiks \"-\" je opadajući redosled")
+        super().__init__(choices=choices, default=default, **kwargs)
 
 
 class PeriodQuerySerializer(serializers.Serializer):
@@ -67,9 +83,30 @@ class PeriodQuerySerializer(serializers.Serializer):
     dateTo = QueryDateField()
 
     def validate(self, attrs):
-        if attrs["dateFrom"] > attrs["dateTo"]:
+        date_from, date_to = attrs.get("dateFrom"), attrs.get("dateTo")
+        if date_from and date_to and date_from > date_to:
             raise serializers.ValidationError({"dateTo": "Datum do ne može biti pre datuma od."})
-        return attrs
+        return super().validate(attrs)
+
+
+class OptionalPeriodQuerySerializer(PeriodQuerySerializer):
+    """Period liste: obe granice su opcione; granica koja nije zadata ne ograničava listu."""
+
+    dateFrom = QueryDateField(required=False)
+    dateTo = QueryDateField(required=False)
+
+
+class PriceRangeQuerySerializer(serializers.Serializer):
+    """Opseg cene sa uključivim granicama; obe granice su opcione."""
+
+    priceFrom = PriceField()
+    priceTo = PriceField()
+
+    def validate(self, attrs):
+        price_from, price_to = attrs.get("priceFrom"), attrs.get("priceTo")
+        if price_from is not None and price_to is not None and price_from > price_to:
+            raise serializers.ValidationError({"priceTo": "Cena do ne može biti manja od cene od."})
+        return super().validate(attrs)
 
 
 class PeriodLimitQuerySerializer(PeriodQuerySerializer):
@@ -84,6 +121,19 @@ def local_midnight(day):
 def period(params):
     """(od, do) za filter date__range iz validiranih dateFrom/dateTo; FE za dateTo šalje sledeći dan."""
     return local_midnight(params["dateFrom"]), local_midnight(params["dateTo"])
+
+
+def period_filter(params, field="date"):
+    """
+    Uslovi filtera za opcioni period liste (OptionalPeriodQuerySerializer), sa istim granicama kao `period`:
+    od ponoći datuma od do ponoći datuma do, uključivo. Granica koja nije zadata se ne dodaje.
+    """
+    conditions = {}
+    if params.get("dateFrom"):
+        conditions[f"{field}__gte"] = local_midnight(params["dateFrom"])
+    if params.get("dateTo"):
+        conditions[f"{field}__lte"] = local_midnight(params["dateTo"])
+    return conditions
 
 
 def is_schema_request(view):

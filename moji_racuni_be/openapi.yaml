@@ -11,24 +11,6 @@ paths:
         Preduzeća nastaju samo pri uvozu računa (POST /api/receipts/import/). Lista i detalj sadrže tip
         koji je korisnik dodelio preduzeću i broj poseta; logo menja ADMIN.
       parameters:
-      - in: query
-        name: ascendingOrder
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: name
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: orderBy
-        schema:
-          type: string
-          minLength: 1
-        required: true
       - name: page
         required: false
         in: query
@@ -36,17 +18,43 @@ paths:
         schema:
           type: integer
       - in: query
-        name: tin
+        name: q
         schema:
           type: string
+          maxLength: 100
+        description: Naziv preduzeća; ceo broj traži i početak PIB-a
+      - in: query
+        name: sort
+        schema:
+          enum:
+          - name
+          - -name
+          - tin
+          - -tin
+          - visits
+          - -visits
+          - type
+          - -type
+          type: string
+          default: name
           minLength: 1
-        required: true
+        description: |-
+          Polje za sortiranje; prefiks "-" je opadajući redosled
+
+          * `name` - name
+          * `-name` - -name
+          * `tin` - tin
+          * `-tin` - -tin
+          * `visits` - visits
+          * `-visits` - -visits
+          * `type` - type
+          * `-type` - -type
       - in: query
         name: type
         schema:
           type: string
-          minLength: 1
-        required: true
+        description: Id sopstvenog tipa ili "none" (preduzeća bez tipa); tuđi tip
+          ne daje nijedno preduzeće
       tags:
       - companies
       security:
@@ -260,35 +268,15 @@ paths:
         poslednji račun i uvoz sa PURS-a.
       parameters:
       - in: query
-        name: ascendingOrder
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
         name: dateFrom
         schema:
           type: string
           format: date
-        required: true
       - in: query
         name: dateTo
         schema:
           type: string
           format: date
-        required: true
-      - in: query
-        name: id
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: orderBy
-        schema:
-          type: string
-          minLength: 1
-        required: true
       - name: page
         required: false
         in: query
@@ -300,25 +288,50 @@ paths:
         schema:
           type: number
           format: double
-        required: true
+          minimum: 0
       - in: query
         name: priceTo
         schema:
           type: number
           format: double
-        required: true
+          minimum: 0
       - in: query
-        name: tin
+        name: q
         schema:
           type: string
-          minLength: 1
-        required: true
+          maxLength: 100
+        description: Naziv prodajnog mesta ili preduzeća; ceo broj traži i id računa
+          i početak PIB-a
       - in: query
-        name: unitName
+        name: sort
         schema:
+          enum:
+          - date
+          - -date
+          - totalPrice
+          - -totalPrice
+          - totalVat
+          - -totalVat
+          - unitName
+          - -unitName
+          - tin
+          - -tin
           type: string
+          default: -date
           minLength: 1
-        required: true
+        description: |-
+          Polje za sortiranje; prefiks "-" je opadajući redosled
+
+          * `date` - date
+          * `-date` - -date
+          * `totalPrice` - totalPrice
+          * `-totalPrice` - -totalPrice
+          * `totalVat` - totalVat
+          * `-totalVat` - -totalVat
+          * `unitName` - unitName
+          * `-unitName` - -unitName
+          * `tin` - tin
+          * `-tin` - -tin
       tags:
       - receipts
       security:
@@ -423,35 +436,15 @@ paths:
         odgovor kao viđen, ADMIN odgovara.'
       parameters:
       - in: query
-        name: ascendingOrder
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
         name: dateFrom
         schema:
           type: string
           format: date
-        required: true
       - in: query
         name: dateTo
         schema:
           type: string
           format: date
-        required: true
-      - in: query
-        name: id
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: orderBy
-        schema:
-          type: string
-          minLength: 1
-        required: true
       - name: page
         required: false
         in: query
@@ -459,23 +452,45 @@ paths:
         schema:
           type: integer
       - in: query
-        name: receipt
+        name: q
         schema:
           type: string
-          minLength: 1
-        required: true
+          maxLength: 100
+        description: Tekst prijave i korisničko ime podnosioca (ADMIN); ceo broj traži
+          i id prijave i id računa
       - in: query
-        name: request
+        name: sort
         schema:
+          enum:
+          - date
+          - -date
+          - closed
+          - -closed
           type: string
+          default: -date
           minLength: 1
-        required: true
+        description: |-
+          Polje za sortiranje; prefiks "-" je opadajući redosled
+
+          * `date` - date
+          * `-date` - -date
+          * `closed` - closed
+          * `-closed` - -closed
       - in: query
-        name: user
+        name: status
         schema:
+          enum:
+          - open
+          - closed
+          - unseen
           type: string
           minLength: 1
-        required: true
+        description: |-
+          open: otvorene, closed: zatvorene, unseen: zatvorene sa odgovorom koji korisnik nije video
+
+          * `open` - open
+          * `closed` - closed
+          * `unseen` - unseen
       tags:
       - reports
       security:
@@ -939,30 +954,6 @@ paths:
         Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
         ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
       parameters:
-      - in: query
-        name: ascendingOrder
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: email
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: id
-        schema:
-          type: string
-          minLength: 1
-        required: true
-      - in: query
-        name: orderBy
-        schema:
-          type: string
-          minLength: 1
-        required: true
       - name: page
         required: false
         in: query
@@ -970,11 +961,50 @@ paths:
         schema:
           type: integer
       - in: query
-        name: username
+        name: q
         schema:
           type: string
+          maxLength: 100
+        description: Korisničko ime ili email; ceo broj traži i id korisnika
+      - in: query
+        name: sort
+        schema:
+          enum:
+          - date_joined
+          - -date_joined
+          - username
+          - -username
+          - email
+          - -email
+          - id
+          - -id
+          type: string
+          default: -date_joined
           minLength: 1
-        required: true
+        description: |-
+          Polje za sortiranje; prefiks "-" je opadajući redosled
+
+          * `date_joined` - date_joined
+          * `-date_joined` - -date_joined
+          * `username` - username
+          * `-username` - -username
+          * `email` - email
+          * `-email` - -email
+          * `id` - id
+          * `-id` - -id
+      - in: query
+        name: status
+        schema:
+          enum:
+          - active
+          - blocked
+          type: string
+          minLength: 1
+        description: |-
+          active: aktivni, blocked: blokirani nalozi
+
+          * `active` - active
+          * `blocked` - blocked
       tags:
       - users
       security:

@@ -3,8 +3,11 @@ import {
   DATE_RANGE_PRESETS,
   findDateRangePreset,
   formatDateRange,
+  fromIsoDates,
   getPresetRange,
+  toApiDateBounds,
   toApiDateRange,
+  toIsoDates,
 } from "@/lib/dateRanges";
 
 // 15. mart 2026. (lokalno vreme), sreda
@@ -101,6 +104,34 @@ describe("toApiDateRange", () => {
     expect(toApiDateRange({ from: day(2026, 3, 2) })).toEqual({
       dateFrom: "2026-03-02",
       dateTo: "2027-01-01",
+    });
+  });
+});
+
+describe("granice perioda liste", () => {
+  it("kalendarski dani iz URL-a postaju period i obrnuto", () => {
+    const value = fromIsoDates("2026-01-01", "2026-03-31");
+
+    expect(value).toEqual({ from: day(2026, 1, 1), to: day(2026, 3, 31) });
+    expect(toIsoDates(value)).toEqual({ from: "2026-01-01", to: "2026-03-31" });
+    expect(fromIsoDates(undefined, "2026-03-31")).toEqual({
+      from: undefined,
+      to: day(2026, 3, 31),
+    });
+  });
+
+  it("API dobija dan posle poslednjeg dana; granica koja nije zadata se ne šalje", () => {
+    expect(toApiDateBounds("2026-01-01", "2026-12-31")).toEqual({
+      dateFrom: "2026-01-01",
+      dateTo: "2027-01-01",
+    });
+    expect(toApiDateBounds(undefined, "2026-02-28")).toEqual({
+      dateFrom: undefined,
+      dateTo: "2026-03-01",
+    });
+    expect(toApiDateBounds()).toEqual({
+      dateFrom: undefined,
+      dateTo: undefined,
     });
   });
 });

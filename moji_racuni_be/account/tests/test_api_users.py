@@ -50,73 +50,114 @@ def test_create_admin_endpoint_is_removed(request, client_fixture):
 # ----------------------------------------------------------
 
 LIST_URL = "/api/users/"
-FILTER_ALL = {"id": "%", "username": "%", "email": "%", "orderBy": "id", "ascendingOrder": "asc"}
 
 
-def test_users_filter_returns_only_regular_users_paginated(admin_api_client, admin_user):
+def _usernames(rows):
+    return [row["username"] for row in rows]
+
+
+def test_users_list_returns_only_regular_users_newest_first(admin_api_client, admin_user):
     users = [UserFactory(username=f"korisnik_{i:02d}") for i in range(13)]
 
-    response = admin_api_client.get(LIST_URL, FILTER_ALL)
+    response = admin_api_client.get(LIST_URL)
 
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"results", "page", "pageCount", "count"}
     assert (body["page"], body["pageCount"], body["count"]) == (1, 2, 13)
-    #* 12 po stranici, samo REGULAR (admin se ne prikazuje), sortirano po id rastuće
-    assert [u["id"] for u in body["results"]] == [u.id for u in users[:12]]
+    #* 12 po stranici, samo REGULAR (admin se ne prikazuje); podrazumevano od najnovijeg naloga
+    assert [u["id"] for u in body["results"]] == [u.id for u in reversed(users[1:])]
 
-    page2 = admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": 2}).json()
+    page2 = admin_api_client.get(LIST_URL, {"page": 2}).json()
     assert page2["page"] == 2
-    assert [u["username"] for u in page2["results"]] == ["korisnik_12"]
+    assert _usernames(page2["results"]) == ["korisnik_00"]
 
     #* Nepostojeća ili neispravna stranica -> prva stranica
-    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": 99}).json()["page"] == 1
-    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "page": "x"}).json()["page"] == 1
+    assert admin_api_client.get(LIST_URL, {"page": 99}).json()["page"] == 1
+    assert admin_api_client.get(LIST_URL, {"page": "x"}).json()["page"] == 1
 
 
-def test_users_filter_by_username_and_ordering(admin_api_client):
+@pytest.mark.parametrize(
+    "sort, expected",
+    [
+        pytest.param("id", ["marko", "marija", "jovan"], id="id"),
+        pytest.param("-id", ["jovan", "marija", "marko"], id="id-opadajuce"),
+        pytest.param("date_joined", ["marko", "marija", "jovan"], id="najstariji"),
+        pytest.param("username", ["jovan", "marija", "marko"], id="korisnicko-ime"),
+        pytest.param("-username", ["marko", "marija", "jovan"], id="korisnicko-ime-opadajuce"),
+        pytest.param("email", ["jovan", "marija", "marko"], id="email"),
+    ],
+)
+def test_users_list_sort(admin_api_client, sort, expected):
+    UserFactory(username="marko", email="c@example.com")
+    UserFactory(username="marija", email="b@example.com")
+    UserFactory(username="jovan", email="a@example.com")
+
+    rows = admin_api_client.get(LIST_URL, {"sort": sort}).json()["results"]
+
+    assert _usernames(rows) == expected
+
+
+def test_users_list_search_and_sort(admin_api_client):
     UserFactory(username="marko", email="marko@example.com")
     UserFactory(username="marija", email="marija@example.com")
     UserFactory(username="jovan", email="jovan@example.com")
 
-    response = admin_api_client.get(
-        LIST_URL, {**FILTER_ALL, "username": "mar", "orderBy": "username", "ascendingOrder": "desc"}
-    )
+    response = admin_api_client.get(LIST_URL, {"q": "mar", "sort": "-username"})
 
-    assert [u["username"] for u in response.json()["results"]] == ["marko", "marija"]
+    assert _usernames(response.json()["results"]) == ["marko", "marija"]
 
 
 @pytest.mark.parametrize(
-    "params",
+    "q",
     [
-        pytest.param({"username": "MAR"}, id="korisnicko-ime-velika-slova"),
-        pytest.param({"username": "márk"}, id="korisnicko-ime-akcenat"),
-        pytest.param({"email": "MARKO@EXAMPLE"}, id="email-velika-slova"),
+        pytest.param("MAR", id="korisnicko-ime-velika-slova"),
+        pytest.param("márk", id="korisnicko-ime-akcenat"),
+        pytest.param("МАРКО", id="korisnicko-ime-cirilicom"),
+        pytest.param("MARKO@EXAMPLE", id="email-velika-slova"),
+        pytest.param("ko@ex", id="deo-email-a"),
     ],
 )
-def test_users_filter_is_case_and_accent_insensitive(admin_api_client, params):
+def test_users_list_search_is_case_and_accent_insensitive(admin_api_client, q):
     #* Collation baze (utf8mb4_unicode_ci) ne razlikuje velika i mala slova ni akcente
     UserFactory(username="Marko", email="marko@example.com")
     UserFactory(username="jovan", email="jovan@example.com")
 
-    response = admin_api_client.get(LIST_URL, {**FILTER_ALL, **params})
+    response = admin_api_client.get(LIST_URL, {"q": q})
 
-    assert [u["username"] for u in response.json()["results"]] == ["Marko"]
+    assert _usernames(response.json()["results"]) == ["Marko"]
 
 
-def test_users_filter_by_id_is_exact(admin_api_client):
-    users = [UserFactory(username=f"korisnik_{i:02d}") for i in range(12)]
+def test_users_list_search_by_id_is_exact(admin_api_client):
+    #* Imena bez cifara: broj se poklapa samo sa id-jem
+    users = [UserFactory(username=f"korisnik_{chr(ord('a') + i)}") for i in range(12)]
     target = users[1]
 
-    rows = admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": target.id}).json()["results"]
+    rows = admin_api_client.get(LIST_URL, {"q": target.id}).json()["results"]
 
     #* Kao ID u pretrazi računa i prijava. Ranije deo broja: "1" je nalazio i 10, 11, 21...
     assert [u["id"] for u in rows] == [target.id]
-    assert admin_api_client.get(LIST_URL, {**FILTER_ALL, "id": "1x"}).json()["results"] == []
+    assert admin_api_client.get(LIST_URL, {"q": "1x"}).json()["results"] == []
 
 
-def test_users_filter_row_shape(admin_api_client, regular_user):
-    row = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"][0]
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        pytest.param("active", ["aktivan"], id="aktivni"),
+        pytest.param("blocked", ["blokiran"], id="blokirani"),
+    ],
+)
+def test_users_list_by_status(admin_api_client, status, expected):
+    UserFactory(username="aktivan")
+    UserFactory(username="blokiran", is_active=False)
+
+    rows = admin_api_client.get(LIST_URL, {"status": status}).json()["results"]
+
+    assert _usernames(rows) == expected
+
+
+def test_users_list_row_shape(admin_api_client, regular_user):
+    row = admin_api_client.get(LIST_URL).json()["results"][0]
 
     #* Isti oblik kao detalj korisnika: is_active true/false, datum sa pomakom lokalne zone
     assert_json(row, {
@@ -131,25 +172,35 @@ def test_users_filter_row_shape(admin_api_client, regular_user):
     assert set(row) == USER_FIELDS
 
 
-def test_users_filter_does_not_expose_password_hash(admin_api_client, regular_user):
-    row = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"][0]
+def test_users_list_does_not_expose_password_hash(admin_api_client, regular_user):
+    row = admin_api_client.get(LIST_URL).json()["results"][0]
 
     assert "password" not in row
 
 
-def test_users_filter_without_required_params_returns_400(admin_api_client):
-    response = admin_api_client.get(LIST_URL, {"id": "%"})
+@pytest.mark.parametrize(
+    "params, field",
+    [
+        pytest.param({"status": "inactive"}, "status", id="nepoznat-status"),
+        #* Sortiranje po statusu, imenu i prezimenu ne postoji (lista ga nije podržavala)
+        pytest.param({"sort": "is_active"}, "sort", id="sort-status"),
+        pytest.param({"sort": "first_name"}, "sort", id="sort-ime"),
+        pytest.param({"q": "x" * 101}, "q", id="predugacka-pretraga"),
+    ],
+)
+def test_users_list_with_invalid_params_returns_400(admin_api_client, params, field):
+    response = admin_api_client.get(LIST_URL, params)
 
     assert response.status_code == 400
-    assert set(response.json()["fieldErrors"]) == {"username", "email", "orderBy", "ascendingOrder"}
+    assert list(response.json()["fieldErrors"]) == [field]
 
 
-def test_users_filter_for_regular_returns_403(regular_client):
-    assert regular_client.get(LIST_URL, FILTER_ALL).status_code == 403
+def test_users_list_for_regular_returns_403(regular_client):
+    assert regular_client.get(LIST_URL).status_code == 403
 
 
-def test_users_filter_for_anonymous_returns_401(api_client):
-    assert api_client.get(LIST_URL, FILTER_ALL).status_code == 401
+def test_users_list_for_anonymous_returns_401(api_client):
+    assert api_client.get(LIST_URL).status_code == 401
 
 
 # ----------------------------------------------------------

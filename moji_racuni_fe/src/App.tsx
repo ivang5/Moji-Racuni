@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import PrivateRoute from "./utils/PrivateRoute";
 import { AuthProvider } from "./context/AuthContext";
 import AppLayout from "./components/layout/AppLayout";
+import LegacyPageRedirect from "./components/list/LegacyPageRedirect";
 import { LoadingState } from "./components/common/LoadingState";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
@@ -22,6 +23,9 @@ const UiPreview = import.meta.env.DEV
   ? lazy(() => import("./dev/UiPreview"))
   : null;
 
+// Liste sa stranom u query parametru; stari linkovi (/racuni/strana/2) se preusmeravaju
+const LIST_PATHS = ["racuni", "prijave", "preduzeca", "korisnici"];
+
 function App() {
   return (
     <TooltipProvider>
@@ -33,16 +37,16 @@ function App() {
                 <Route element={<AppLayout />}>
                   <Route index element={<Home />} />
                   <Route path="racuni" element={<Receipts />} />
-                  <Route path="racuni/strana/:page" element={<Receipts />} />
                   <Route path="prijave" element={<Reports />} />
-                  <Route path="prijave/strana/:page" element={<Reports />} />
                   <Route path="preduzeca" element={<Companies />} />
-                  <Route
-                    path="preduzeca/strana/:page"
-                    element={<Companies />}
-                  />
                   <Route path="korisnici" element={<Users />} />
-                  <Route path="korisnici/strana/:page" element={<Users />} />
+                  {LIST_PATHS.map((path) => (
+                    <Route
+                      key={path}
+                      path={`${path}/strana/:page`}
+                      element={<LegacyPageRedirect to={`/${path}`} />}
+                    />
+                  ))}
                   <Route path="profil" element={<Profile />} />
                   <Route path="statistika" element={<Statistics />} />
                   <Route path="*" element={<NotFound />} />

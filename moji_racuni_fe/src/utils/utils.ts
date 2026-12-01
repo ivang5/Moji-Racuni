@@ -103,6 +103,21 @@ const priceFormat = new Intl.NumberFormat("sr-Latn-RS", {
 export const formatPrice = (value: number | string) =>
   priceFormat.format(Number(value));
 
+const amountFormat = new Intl.NumberFormat("sr-Latn-RS", {
+  maximumFractionDigits: 2,
+});
+
+/** Opseg iznosa u dinarima, npr. "500 – 2.000 RSD", "od 500 RSD", "do 1.500,50 RSD". */
+export const formatPriceRange = (from?: number, to?: number) => {
+  if (from !== undefined && to !== undefined) {
+    return `${amountFormat.format(from)} – ${amountFormat.format(to)} RSD`;
+  }
+  if (from !== undefined) {
+    return `od ${amountFormat.format(from)} RSD`;
+  }
+  return to !== undefined ? `do ${amountFormat.format(to)} RSD` : "";
+};
+
 export const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -123,45 +138,6 @@ export const formatChartVal = (value: number): string | number => {
     ? `${Math.floor(rounded / short.divisor)}${short.suffix}`
     : value;
 };
-
-// --- Sortiranje lista (naziv opcije u UI-ju -> orderBy za BE) ---
-
-const orderCode =
-  (codes: Record<string, string>, fallback: string) => (option: string) =>
-    codes[option] ?? fallback;
-
-export const getReceiptOrderCode = orderCode(
-  {
-    Datum: "date",
-    Prodavnica: "unitName",
-    PIB: "tin",
-    Cena: "totalPrice",
-    PDV: "totalVat",
-  },
-  "date",
-);
-
-export const getReportOrderCode = orderCode(
-  { Datum: "date", Status: "closed" },
-  "date",
-);
-
-export const getCompanyOrderCode = orderCode(
-  { Naziv: "name", PIB: "tin", Tip: "type" },
-  "name",
-);
-
-export const getUserOrderCode = orderCode(
-  {
-    ID: "id",
-    Status: "is_active",
-    "Kor. ime": "username",
-    Ime: "first_name",
-    Prezime: "last_name",
-    Email: "email",
-  },
-  "id",
-);
 
 // --- Podaci za grafikone ---
 

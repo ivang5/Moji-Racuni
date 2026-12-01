@@ -1,13 +1,9 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { getCompanyOrderCode } from "../utils/utils";
-import Dropdown from "react-dropdown";
 import FormGroup from "../components/FormGroup";
-import Paginator from "../components/Paginator";
 import Spinner from "../components/Spinner";
 import CompanyCard from "../components/CompanyCard";
 import Company from "../components/Company";
-import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useCompanyTypesQuery from "../hooks/queries/useCompanyTypesQuery";
@@ -22,17 +18,23 @@ import {
 import useChangeCompanyImageMutation from "../hooks/mutations/useChangeCompanyImageMutation";
 import { ApiError, fieldError } from "../api/errors";
 import type { CompanyType } from "../types/api";
+import PageContainer from "@/components/layout/PageContainer";
+import PageHeader from "@/components/layout/PageHeader";
+import ChoiceFilter from "@/components/list/ChoiceFilter";
+import type { FilterChip } from "@/components/list/FilterChips";
+import ListResults from "@/components/list/ListResults";
+import ListToolbar from "@/components/list/ListToolbar";
+import { Button } from "@/components/ui/button";
+import useListSearchParams from "@/hooks/useListSearchParams";
+import {
+  getCompanyListConfig,
+  NO_TYPE,
+  toCompanyApiParams,
+} from "@/lib/lists/companies";
 
 type TypeValidation = {
   name: string;
   description: string;
-};
-
-type CompanyFilterForm = HTMLFormElement & {
-  name: HTMLInputElement;
-  tin: HTMLInputElement;
-  // Nema ga za ADMIN-a (tipovi su lični)
-  type?: HTMLInputElement;
 };
 
 type CompanyTypeForm = HTMLFormElement & {
@@ -60,45 +62,15 @@ const Companies = () => {
   const [typeCreationOpen, setTypeCreationOpen] = useState(false);
   const [typeDeletionOpen, setTypeDeletionOpen] = useState(false);
 
-  const {
-    pageNum,
-    searchOpen,
-    setSearchOpen,
-    sortBy,
-    setSortBy,
-    sortType,
-    setSortType,
-    searchObj,
-    setSearchObj,
-  } = usePaginatedListState({
-    initialSortBy: "Naziv",
-    initialSortType: "Rastuće",
-    initialSearchObj: {
-      name: "%",
-      tin: "%",
-      type: "%",
-    },
-  });
-
   const { isAdmin } = useAuthUser();
-  // Tipovi preduzeća su lični: ADMIN ih nema, pa nema ni pretrage i sortiranja po tipu
-  const sortByOptions = isAdmin ? ["Naziv", "PIB"] : ["Naziv", "PIB", "Tip"];
-  const sortTypeOptions = ["Rastuće", "Opadajuće"];
+  // Tipovi preduzeća su lični: ADMIN ih nema, pa nema ni filtera i sortiranja po tipu
+  const listConfig = getCompanyListConfig(isAdmin);
+  const { params, page, setParams, clearFilters, setPage, getPageHref } =
+    useListSearchParams(listConfig.schema);
   const { data: companyTypes = [] } = useCompanyTypesQuery();
-  const orderBy = getCompanyOrderCode(sortBy);
-  const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
-  const {
-    data: companiesData,
-    isFetching: companiesLoading,
-    isError: companiesError,
-  } = useCompaniesListQuery({
-    name: searchObj.name,
-    tin: searchObj.tin,
-    type: searchObj.type,
-    orderBy,
-    ascendingOrder,
-    page: pageNum,
-  });
+  const companiesQuery = useCompaniesListQuery(
+    toCompanyApiParams(params, page),
+  );
   const { mutateAsync: createCompanyTypeMutation } =
     useCreateCompanyTypeMutation();
   const { mutateAsync: updateCompanyTypeMutation } =
@@ -109,36 +81,25 @@ const Companies = () => {
   const { mutateAsync: changeCompanyImageMutation } =
     useChangeCompanyImageMutation();
   const { data: modalCompany } = useCompanyDetailQuery(selectedCompanyTin);
-  const companies = companiesData?.results ?? [];
-  const pageCount = companiesData?.pageCount ?? 0;
 
   const showError = (text: string) => toast.error(text);
 
-  const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget as CompanyFilterForm;
-    let name = "%";
-    let tin = "%";
-    let type = "%";
-
-    if (form.name.value.trim() !== "") {
-      name = form.name.value.trim();
-    }
-    if (form.tin.value.trim() !== "") {
-      tin = form.tin.value.trim();
-    }
-    if (form.type && form.type.value !== "") {
-      type = form.type.value;
-    }
-
-    setSearchOpen(false);
-
-    setSearchObj({
-      name: name,
-      tin: tin,
-      type: type,
+  const typeOptions = [
+    { value: NO_TYPE, label: "Bez tipa" },
+    ...companyTypes.map((type) => ({
+      value: String(type.id),
+      label: type.name,
+    })),
+  ];
+  const chips: FilterChip[] = [];
+  if (params.tip !== undefined) {
+    const type = typeOptions.find((option) => option.value === params.tip);
+    chips.push({
+      key: "tip",
+      label: `Tip: ${type?.label ?? "nepoznat"}`,
+      onRemove: () => setParams({ tip: undefined }),
     });
-  };
+  }
 
   const openModal = (companyTin: number) => {
     setModalOpen(true);
@@ -313,97 +274,81 @@ const Companies = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div data-legacy>
-      <div className="l-container">
-        <div className="companies">
-          <h1 className="u-pt-1 u-pb-3">Pregled preduzeća</h1>
-          <div className="companies__search u-mb-1">
-            <div
-              className={
-                searchOpen
-                  ? "companies__search-wrapper companies__search-wrapper--open"
-                  : "companies__search-wrapper"
-              }
+    <>
+      <PageContainer>
+        <PageHeader
+          title="Preduzeća"
+          description={
+            isAdmin
+              ? "Sva preduzeća sa unetih računa."
+              : "Preduzeća u kojima imate račune."
+          }
+          actions={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setModalOpenType(true);
+                document.body.style.overflowY = "hidden";
+              }}
             >
-              <h2
-                className="companies__search-title u-pb-2"
-                onClick={() => setSearchOpen(!searchOpen)}
-              >
-                Pretraga <i className="arrow arrow--down"></i>
-              </h2>
-              <form
-                className="companies__search-fields"
-                onSubmit={applyFilters}
-              >
-                <div className="companies__search-fields-wrapper">
-                  <FormGroup name="tin" text="PIB" type="text" inline={true} />
-                  <FormGroup
-                    name="name"
-                    text="Naziv"
-                    type="text"
-                    inline={true}
-                  />
-                  {!isAdmin && (
-                    <FormGroup
-                      name="type"
-                      text="Tip"
-                      type="text"
-                      inline={true}
-                    />
-                  )}
-                </div>
-                <button
-                  className="btn btn-primary btn-round u-mb-2"
-                  type="submit"
-                >
-                  Pretraži
-                </button>
-              </form>
-            </div>
-          </div>
-          <div className="companies__sort u-mb-2">
-            <h4 className="companies__sort-title">Sortiraj po: </h4>
-            <div className="companies__sort-wrapper">
-              <Dropdown
-                options={sortByOptions}
-                onChange={(value) => setSortBy(String(value.value))}
-                value={sortBy}
-                placeholder="Izaberite opciju"
+              Upravljaj tipovima preduzeća
+            </Button>
+          }
+        />
+        <ListToolbar
+          id="preduzeca"
+          search={{
+            label: "Pretraga preduzeća",
+            placeholder: "Naziv ili PIB preduzeća",
+            value: params.q,
+            onChange: (q) => setParams({ q }, { replace: true }),
+          }}
+          sort={{
+            options: listConfig.sortOptions,
+            value: params.sort,
+            onChange: (sort) => setParams({ sort }),
+          }}
+          filters={
+            isAdmin ? undefined : (
+              <ChoiceFilter
+                id="preduzeca-tip"
+                label="Tip preduzeća"
+                allLabel="Svi tipovi"
+                options={typeOptions}
+                value={params.tip}
+                onChange={(tip) => setParams({ tip })}
               />
-              <Dropdown
-                options={sortTypeOptions}
-                onChange={(value) => setSortType(String(value.value))}
-                value={sortType}
-                placeholder="Izaberite opciju"
-              />
-            </div>
-          </div>
-          <button
-            className="btn btn-primary btn-round u-mb-2"
-            onClick={() => {
-              setModalOpenType(true);
-              document.body.style.overflowY = "hidden";
-            }}
-          >
-            Upravljaj tipovima preduzeća{" "}
-            <i className="arrow arrow--right arrow--btn"></i>
-          </button>
-          {companiesLoading ? (
-            <div className="companies__items-empty">
-              <Spinner />
-            </div>
-          ) : companies.length === 0 ? (
-            <div className="companies__items-no-results">
-              <h4>
-                {companiesError
-                  ? "Preduzeća nisu učitana, pokušajte ponovo."
-                  : "Nije pronađeno nijedno preduzeće."}
-              </h4>
-            </div>
-          ) : (
-            <div className="companies__items">
-              {companies.map((company) => {
-                return (
+            )
+          }
+          chips={chips}
+          onClearFilters={() => setParams({ tip: undefined })}
+          onClearAll={() => clearFilters()}
+          resultCount={companiesQuery.data?.count}
+        />
+        <ListResults
+          query={companiesQuery}
+          page={page}
+          onPageCorrection={(nextPage) => setPage(nextPage, { replace: true })}
+          getPageHref={getPageHref}
+          countForms={{
+            one: "Pronađeno {n} preduzeće",
+            few: "Pronađena {n} preduzeća",
+            other: "Pronađeno {n} preduzeća",
+          }}
+          filtered={params.q !== undefined || chips.length > 0}
+          onClearFilters={() => clearFilters()}
+          emptyTitle="Još nema nijednog preduzeća"
+          emptyDescription={
+            isAdmin
+              ? undefined
+              : "Preduzeće se dodaje automatski kada unesete račun iz njega."
+          }
+          errorTitle="Preduzeća nisu učitana"
+        >
+          {(companies) => (
+            <div data-legacy>
+              <div className="companies__items">
+                {companies.map((company) => (
                   <CompanyCard
                     key={company.tin}
                     tin={company.tin}
@@ -413,255 +358,250 @@ const Companies = () => {
                     visits={company.visits}
                     openModal={openModal}
                   />
-                );
-              })}
+                ))}
+              </div>
             </div>
           )}
-          {!companiesLoading && pageCount > 1 && (
-            <Paginator
-              pageCount={pageCount}
-              activePage={pageNum}
-              path="/preduzeca"
-            />
-          )}
-        </div>
-      </div>
-      {modalOpen && (
-        <div className="modal">
-          {modalCompany ? (
+        </ListResults>
+      </PageContainer>
+      <div data-legacy>
+        {modalOpen && (
+          <div className="modal">
+            {modalCompany ? (
+              <div className="modal__content">
+                <Company
+                  company={modalCompany}
+                  changeCompanyImg={changeCompanyImg}
+                  companyTypes={companyTypes}
+                  changeCompanyType={changeCompanyType}
+                />
+              </div>
+            ) : (
+              <div className="modal-empty">
+                <Spinner />
+              </div>
+            )}
+            <span
+              className="close"
+              onClick={() => {
+                resetModal();
+              }}
+            ></span>
+          </div>
+        )}
+        {modalOpenType && (
+          <div className="modal">
             <div className="modal__content">
-              <Company
-                company={modalCompany}
-                changeCompanyImg={changeCompanyImg}
-                companyTypes={companyTypes}
-                changeCompanyType={changeCompanyType}
-              />
-            </div>
-          ) : (
-            <div className="modal-empty">
-              <Spinner />
-            </div>
-          )}
-          <span
-            className="close"
-            onClick={() => {
-              resetModal();
-            }}
-          ></span>
-        </div>
-      )}
-      {modalOpenType && (
-        <div className="modal">
-          <div className="modal__content">
-            {typeModalMain ? (
-              <div className="company-type">
-                <div className="company-type__overview">
-                  <h3 className="u-t-center">Pregled tipova preduzeća</h3>
-                  {companyTypes.length > 0 ? (
-                    <div className="company-type__tag-wrapper">
-                      {companyTypes.map((type) => (
-                        <div
-                          className="company-type__tag"
-                          key={type.id}
-                          onClick={() => {
-                            setSelectedType(type);
-                            setTypeModalMain(false);
-                          }}
-                        >
-                          {type.name}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="company-type__empty u-t-center">
-                      Trenutno ne postoji nijedan tip preduzeća.
-                    </p>
-                  )}
-                </div>
-                <div className="modal__options modal__options--single">
-                  {!typeCreationOpen ? (
-                    <button
-                      className="btn btn-primary btn-round"
-                      onClick={() => setTypeCreationOpen(true)}
-                    >
-                      Dodaj tip preduzeća
-                    </button>
-                  ) : (
-                    <div className="modal__deletion">
-                      <h4 className="modal__deletion-title">
-                        Dodavanje tipa preduzeća
-                      </h4>
-                      <form
-                        className="company-type__form"
-                        onSubmit={createCompanyType}
+              {typeModalMain ? (
+                <div className="company-type">
+                  <div className="company-type__overview">
+                    <h3 className="u-t-center">Pregled tipova preduzeća</h3>
+                    {companyTypes.length > 0 ? (
+                      <div className="company-type__tag-wrapper">
+                        {companyTypes.map((type) => (
+                          <div
+                            className="company-type__tag"
+                            key={type.id}
+                            onClick={() => {
+                              setSelectedType(type);
+                              setTypeModalMain(false);
+                            }}
+                          >
+                            {type.name}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="company-type__empty u-t-center">
+                        Trenutno ne postoji nijedan tip preduzeća.
+                      </p>
+                    )}
+                  </div>
+                  <div className="modal__options modal__options--single">
+                    {!typeCreationOpen ? (
+                      <button
+                        className="btn btn-primary btn-round"
+                        onClick={() => setTypeCreationOpen(true)}
                       >
-                        <FormGroup
-                          name="name"
-                          text="Naziv"
-                          type="text"
-                          inline={true}
-                          error={typeValidation.name}
-                        />
-                        <textarea
-                          className="company-type__form-field"
-                          name="description"
-                          id="description"
-                          placeholder="Kratak opis tipa..."
-                        ></textarea>
-                        <span
-                          className={
-                            typeValidation.description === ""
-                              ? "u-d-none"
-                              : "form__error company-type__form-error"
-                          }
+                        Dodaj tip preduzeća
+                      </button>
+                    ) : (
+                      <div className="modal__deletion">
+                        <h4 className="modal__deletion-title">
+                          Dodavanje tipa preduzeća
+                        </h4>
+                        <form
+                          className="company-type__form"
+                          onSubmit={createCompanyType}
                         >
-                          {typeValidation.description}
-                        </span>
+                          <FormGroup
+                            name="name"
+                            text="Naziv"
+                            type="text"
+                            inline={true}
+                            error={typeValidation.name}
+                          />
+                          <textarea
+                            className="company-type__form-field"
+                            name="description"
+                            id="description"
+                            placeholder="Kratak opis tipa..."
+                          ></textarea>
+                          <span
+                            className={
+                              typeValidation.description === ""
+                                ? "u-d-none"
+                                : "form__error company-type__form-error"
+                            }
+                          >
+                            {typeValidation.description}
+                          </span>
+                          <button
+                            className="btn btn-primary btn-primary--gray btn-round company-type__form-btn"
+                            type="button"
+                            onClick={() => {
+                              setTypeCreationOpen(false);
+                              setTypeValidation({
+                                name: "",
+                                description: "",
+                              });
+                            }}
+                          >
+                            Odustani
+                          </button>
+                          <button
+                            className="btn btn-primary btn-round company-type__form-btn"
+                            type="submit"
+                          >
+                            Dodaj
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="modal__options">
+                    <div className="modal__deletion">
+                      <div className="company-type__back-btn-wrapper">
                         <button
-                          className="btn btn-primary btn-primary--gray btn-round company-type__form-btn"
-                          type="button"
+                          className="company-type__back-btn"
                           onClick={() => {
-                            setTypeCreationOpen(false);
-                            setTypeValidation({
+                            setTypeModalMain(true);
+                            setTypeValidationSecondary({
                               name: "",
                               description: "",
                             });
                           }}
                         >
-                          Odustani
-                        </button>
-                        <button
-                          className="btn btn-primary btn-round company-type__form-btn"
-                          type="submit"
-                        >
-                          Dodaj
-                        </button>
-                      </form>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="modal__options">
-                  <div className="modal__deletion">
-                    <div className="company-type__back-btn-wrapper">
-                      <button
-                        className="company-type__back-btn"
-                        onClick={() => {
-                          setTypeModalMain(true);
-                          setTypeValidationSecondary({
-                            name: "",
-                            description: "",
-                          });
-                        }}
-                      >
-                        <i className="arrow arrow--left"></i> Nazad
-                      </button>
-                    </div>
-                    <h4 className="modal__deletion-title">
-                      Upravljanje tipom preduzeća
-                    </h4>
-                    {selectedType && (
-                      <form
-                        className="company-type__form"
-                        onSubmit={changeType}
-                      >
-                        <FormGroup
-                          name="name"
-                          text="Naziv"
-                          type="text"
-                          inline={true}
-                          error={typeValidationSecondary.name}
-                          defaultVal={selectedType.name}
-                        />
-                        <textarea
-                          className="company-type__form-field"
-                          name="description"
-                          id="description"
-                          placeholder="Kratak opis tipa..."
-                          defaultValue={selectedType.description}
-                        ></textarea>
-                        <span
-                          className={
-                            typeValidationSecondary.description === ""
-                              ? "u-d-none"
-                              : "form__error company-type__form-error"
-                          }
-                        >
-                          {typeValidationSecondary.description}
-                        </span>
-                        <button
-                          className="btn btn-primary btn-primary--yellow btn-round company-type__form-btn"
-                          type="submit"
-                        >
-                          Sačuvaj
-                        </button>
-                        <button
-                          className="btn btn-primary btn-primary--red btn-round company-type__form-btn"
-                          type="button"
-                          onClick={() => {
-                            setTypeDeletionOpen((prevState) => !prevState);
-                          }}
-                        >
-                          Obriši
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                </div>
-                {typeDeletionOpen && (
-                  <div className="modal__options">
-                    <div className="modal__deletion">
-                      <h4 className="modal__deletion-title">
-                        Brisanje tipa preduzeća
-                      </h4>
-                      <p className="modal__deletion-text">
-                        Da li ste sigurni da želite da obrišete tip?
-                      </p>
-                      <div className="modal__deletion-btn-group">
-                        <button
-                          className="btn btn-primary btn-primary--gray btn-round"
-                          onClick={() => setTypeDeletionOpen(false)}
-                        >
-                          Odustani
-                        </button>
-                        <button
-                          className="btn btn-primary btn-primary--red btn-round"
-                          onClick={() => {
-                            deleteCompanyType();
-                            setTypeDeletionOpen(false);
-                          }}
-                        >
-                          Potvrdi
+                          <i className="arrow arrow--left"></i> Nazad
                         </button>
                       </div>
+                      <h4 className="modal__deletion-title">
+                        Upravljanje tipom preduzeća
+                      </h4>
+                      {selectedType && (
+                        <form
+                          className="company-type__form"
+                          onSubmit={changeType}
+                        >
+                          <FormGroup
+                            name="name"
+                            text="Naziv"
+                            type="text"
+                            inline={true}
+                            error={typeValidationSecondary.name}
+                            defaultVal={selectedType.name}
+                          />
+                          <textarea
+                            className="company-type__form-field"
+                            name="description"
+                            id="description"
+                            placeholder="Kratak opis tipa..."
+                            defaultValue={selectedType.description}
+                          ></textarea>
+                          <span
+                            className={
+                              typeValidationSecondary.description === ""
+                                ? "u-d-none"
+                                : "form__error company-type__form-error"
+                            }
+                          >
+                            {typeValidationSecondary.description}
+                          </span>
+                          <button
+                            className="btn btn-primary btn-primary--yellow btn-round company-type__form-btn"
+                            type="submit"
+                          >
+                            Sačuvaj
+                          </button>
+                          <button
+                            className="btn btn-primary btn-primary--red btn-round company-type__form-btn"
+                            type="button"
+                            onClick={() => {
+                              setTypeDeletionOpen((prevState) => !prevState);
+                            }}
+                          >
+                            Obriši
+                          </button>
+                        </form>
+                      )}
                     </div>
                   </div>
-                )}
-              </>
-            )}
+                  {typeDeletionOpen && (
+                    <div className="modal__options">
+                      <div className="modal__deletion">
+                        <h4 className="modal__deletion-title">
+                          Brisanje tipa preduzeća
+                        </h4>
+                        <p className="modal__deletion-text">
+                          Da li ste sigurni da želite da obrišete tip?
+                        </p>
+                        <div className="modal__deletion-btn-group">
+                          <button
+                            className="btn btn-primary btn-primary--gray btn-round"
+                            onClick={() => setTypeDeletionOpen(false)}
+                          >
+                            Odustani
+                          </button>
+                          <button
+                            className="btn btn-primary btn-primary--red btn-round"
+                            onClick={() => {
+                              deleteCompanyType();
+                              setTypeDeletionOpen(false);
+                            }}
+                          >
+                            Potvrdi
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            <span
+              className="close"
+              onClick={() => {
+                setModalOpenType(false);
+                setTypeCreationOpen(false);
+                setTypeDeletionOpen(false);
+                setTypeModalMain(true);
+                setTypeValidation({
+                  name: "",
+                  description: "",
+                });
+                setTypeValidationSecondary({
+                  name: "",
+                  description: "",
+                });
+              }}
+            ></span>
           </div>
-          <span
-            className="close"
-            onClick={() => {
-              setModalOpenType(false);
-              setTypeCreationOpen(false);
-              setTypeDeletionOpen(false);
-              setTypeModalMain(true);
-              setTypeValidation({
-                name: "",
-                description: "",
-              });
-              setTypeValidationSecondary({
-                name: "",
-                description: "",
-              });
-            }}
-          ></span>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 };
 

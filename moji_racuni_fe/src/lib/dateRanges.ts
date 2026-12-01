@@ -88,3 +88,27 @@ export const toApiDateRange = (value: DateRangeValue): DateRange => {
       : allTime.dateTo,
   };
 };
+
+/** Kalendarski dan GGGG-MM-DD kao datum (lokalna ponoć). */
+export const parseIsoDate = (value: string) => dayjs(value).toDate();
+
+/** Period iz kalendarskih dana GGGG-MM-DD (npr. iz URL-a); granica koja nije zadata ostaje otvorena. */
+export const fromIsoDates = (from?: string, to?: string): DateRangeValue => ({
+  from: from ? parseIsoDate(from) : undefined,
+  to: to ? parseIsoDate(to) : undefined,
+});
+
+/** Period kao kalendarski dani GGGG-MM-DD (obrnuto od `fromIsoDates`). */
+export const toIsoDates = (value: DateRangeValue) => ({
+  from: value.from ? dateBEFormatter(value.from) : undefined,
+  to: value.to ? dateBEFormatter(value.to) : undefined,
+});
+
+/**
+ * Opcione granice perioda liste za API: `dateTo` je dan posle poslednjeg dana perioda (kao u
+ * `toApiDateRange`), a granica koja nije zadata se ne šalje.
+ */
+export const toApiDateBounds = (from?: string, to?: string) => ({
+  dateFrom: from,
+  dateTo: to ? dayjs(to).add(1, "day").format("YYYY-MM-DD") : undefined,
+});

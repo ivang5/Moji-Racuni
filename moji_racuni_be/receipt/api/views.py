@@ -61,7 +61,7 @@ class ReceiptViewSet(
             return Receipt.objects.none()
         user = self.request.user
         if self.action == "list":
-            return selectors.filter_receipts(user, self.params, period(self.params))
+            return selectors.filter_receipts(user, self.params)
         if self.action == "destroy":
             #* I ADMIN briše samo svoje račune (tuđi -> 404)
             return user.receipt_set.all()
@@ -120,7 +120,7 @@ class ReportViewSet(
             return Report.objects.none()
         user = self.request.user
         if self.action == "list":
-            return selectors.filter_reports(user, self.params, period(self.params))
+            return selectors.filter_reports(user, self.params)
         if self.action == "seen":
             return user.report_set.select_related("user")
         return selectors.visible_reports(user).select_related("user")

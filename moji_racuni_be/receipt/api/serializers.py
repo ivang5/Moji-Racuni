@@ -1,15 +1,19 @@
 from rest_framework import serializers
 
 from company.api.serializers import MONEY, CompanySerializer, CompanyUnitSerializer
+from moji_racuni_be.listing import sort_choices
 from moji_racuni_be.query_params import (
+    OptionalPeriodQuerySerializer,
     PeriodLimitQuerySerializer,
     PeriodQuerySerializer,
-    PriceField,
+    PriceRangeQuerySerializer,
     QueryChoiceField,
-    TextParamField,
+    SearchField,
+    SortField,
 )
 from moji_racuni_be.serializers import SerbianMessagesMixin
 from receipt.models import Item, Receipt, Report
+from receipt.selectors import RECEIPT_SORT_COLUMNS, REPORT_SORT_COLUMNS, REPORT_STATUSES
 from receipt.statistics import TIME_UNITS, TOP_ORDERS
 
 # ----------------------------------------------------------
@@ -60,16 +64,11 @@ class ReceiptImportSerializer(serializers.Serializer):
     url = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
 
 
-class ReceiptListQuerySerializer(PeriodQuerySerializer):
-    """Query parametri liste računa (GET /api/receipts/)."""
+class ReceiptListQuerySerializer(OptionalPeriodQuerySerializer, PriceRangeQuerySerializer):
+    """Query parametri liste računa (GET /api/receipts/); svi su opcioni."""
 
-    id = TextParamField()
-    unitName = TextParamField()
-    tin = TextParamField()
-    priceFrom = PriceField()
-    priceTo = PriceField()
-    orderBy = TextParamField()
-    ascendingOrder = TextParamField()
+    q = SearchField(help_text="Naziv prodajnog mesta ili preduzeća; ceo broj traži i id računa i početak PIB-a")
+    sort = SortField(sort_choices(RECEIPT_SORT_COLUMNS), default="-date")
 
 
 # ----------------------------------------------------------
@@ -117,15 +116,18 @@ class ReportResponseSerializer(SerbianMessagesMixin, serializers.ModelSerializer
         fields = ['response', 'closed']
 
 
-class ReportListQuerySerializer(PeriodQuerySerializer):
-    """Query parametri liste prijava (GET /api/reports/)."""
+class ReportListQuerySerializer(OptionalPeriodQuerySerializer):
+    """Query parametri liste prijava (GET /api/reports/); svi su opcioni."""
 
-    id = TextParamField()
-    receipt = TextParamField()
-    user = TextParamField()
-    request = TextParamField()
-    orderBy = TextParamField()
-    ascendingOrder = TextParamField()
+    q = SearchField(
+        help_text="Tekst prijave i korisničko ime podnosioca (ADMIN); ceo broj traži i id prijave i id računa"
+    )
+    status = QueryChoiceField(
+        choices=list(REPORT_STATUSES),
+        required=False,
+        help_text="open: otvorene, closed: zatvorene, unseen: zatvorene sa odgovorom koji korisnik nije video",
+    )
+    sort = SortField(sort_choices(REPORT_SORT_COLUMNS), default="-date")
 
 
 # ----------------------------------------------------------

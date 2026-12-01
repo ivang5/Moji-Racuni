@@ -1,33 +1,29 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import ReceiptCard from "../components/ReceiptCard";
-import {
-  getTenYearsAgo,
-  dateBEFormatter,
-  getReceiptOrderCode,
-  getTomorrow,
-} from "../utils/utils";
-import DatePicker from "react-datepicker";
-import Dropdown from "react-dropdown";
-import FormGroup from "../components/FormGroup";
-import Paginator from "../components/Paginator";
 import Receipt from "../components/Receipt";
 import Spinner from "../components/Spinner";
-import usePaginatedListState from "../hooks/usePaginatedListState";
 import useModalDismiss from "../hooks/useModalDismiss";
 import useAuthUser from "../hooks/useAuthUser";
 import useReceiptsListQuery from "../hooks/queries/useReceiptsListQuery";
 import useReceiptDetailQuery from "../hooks/queries/useReceiptDetailQuery";
 import useDeleteReceiptMutation from "../hooks/mutations/useDeleteReceiptMutation";
 import useCreateReportMutation from "../hooks/mutations/useCreateReportMutation";
-
-type ReceiptFilterForm = HTMLFormElement & {
-  id: HTMLInputElement;
-  unit: HTMLInputElement;
-  tin: HTMLInputElement;
-  priceFrom: HTMLInputElement;
-  priceTo: HTMLInputElement;
-};
+import PageContainer from "@/components/layout/PageContainer";
+import PageHeader from "@/components/layout/PageHeader";
+import type { FilterChip } from "@/components/list/FilterChips";
+import ListResults from "@/components/list/ListResults";
+import ListToolbar from "@/components/list/ListToolbar";
+import PeriodFilter from "@/components/list/PeriodFilter";
+import PriceRangeFilter from "@/components/list/PriceRangeFilter";
+import useListSearchParams from "@/hooks/useListSearchParams";
+import { formatDateRange, fromIsoDates } from "@/lib/dateRanges";
+import {
+  RECEIPT_SORT_OPTIONS,
+  receiptListSchema,
+  toReceiptApiParams,
+} from "@/lib/lists/receipts";
+import { formatPriceRange } from "@/utils/utils";
 
 type ReportForm = HTMLFormElement & {
   repmsg: HTMLTextAreaElement;
@@ -41,98 +37,30 @@ const Receipts = () => {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportValidation, setReportValidation] = useState("");
   const [deletionOpen, setDeletionOpen] = useState(false);
-  const [fromDate, setFromDate] = useState(getTenYearsAgo());
-  const [toDate, setToDate] = useState(getTomorrow());
 
-  const {
-    pageNum,
-    searchOpen,
-    setSearchOpen,
-    sortBy,
-    setSortBy,
-    sortType,
-    setSortType,
-    searchObj,
-    setSearchObj,
-  } = usePaginatedListState({
-    initialSortBy: "Datum",
-    initialSortType: "Opadajuće",
-    initialSearchObj: {
-      dateFrom: dateBEFormatter(getTenYearsAgo()),
-      dateTo: dateBEFormatter(getTomorrow()),
-      id: "%",
-      unit: "%",
-      tin: "%",
-      priceFrom: 0,
-      priceTo: 9999999,
-    },
-  });
-
-  const sortByOptions = ["Datum", "Prodavnica", "PIB", "Cena", "PDV"];
-  const sortTypeOptions = ["Rastuće", "Opadajuće"];
-  const { userRole } = useAuthUser();
-  const orderBy = getReceiptOrderCode(sortBy);
-  const ascendingOrder = sortType === "Opadajuće" ? "desc" : "asc";
-
-  const { data, isFetching, isError } = useReceiptsListQuery({
-    dateFrom: searchObj.dateFrom,
-    dateTo: searchObj.dateTo,
-    id: searchObj.id,
-    unitName: searchObj.unit,
-    tin: searchObj.tin,
-    priceFrom: searchObj.priceFrom,
-    priceTo: searchObj.priceTo,
-    orderBy,
-    ascendingOrder,
-    page: pageNum,
-  });
+  const { userRole, isAdmin } = useAuthUser();
+  const { params, page, setParams, clearFilters, setPage, getPageHref } =
+    useListSearchParams(receiptListSchema);
+  const receiptsQuery = useReceiptsListQuery(toReceiptApiParams(params, page));
   const { mutateAsync: deleteReceiptMutation } = useDeleteReceiptMutation();
   const { mutateAsync: createReportMutation } = useCreateReportMutation();
-
-  const receipts = data?.results ?? [];
-  const pageCount = data?.pageCount ?? 0;
-  const receiptsLoading = isFetching;
   const { data: modalReceipt } = useReceiptDetailQuery(selectedReceiptId);
 
-  const applyFilters = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget as ReceiptFilterForm;
-    const dateFrom = dateBEFormatter(fromDate);
-    const dateTo = dateBEFormatter(toDate);
-    let id = "%";
-    let unit = "%";
-    let tin = "%";
-    let priceFrom = 0;
-    let priceTo = 9999999;
-
-    if (form.id.value !== "") {
-      id = form.id.value;
-    }
-    if (form.unit.value.trim() !== "") {
-      unit = form.unit.value.trim();
-    }
-    if (form.tin.value.trim() !== "") {
-      tin = form.tin.value.trim();
-    }
-    if (form.priceFrom.value !== "") {
-      priceFrom = Number(form.priceFrom.value);
-    }
-    if (form.priceTo.value !== "") {
-      priceTo = Number(form.priceTo.value);
-    }
-
-    setSearchOpen(false);
-
-    setSearchObj({
-      dateFrom: dateFrom,
-      dateTo: dateTo,
-      id: id,
-      unit: unit,
-      tin: tin,
-      priceFrom: priceFrom,
-      priceTo: priceTo,
+  const chips: FilterChip[] = [];
+  if (params.od || params.do) {
+    chips.push({
+      key: "period",
+      label: `Period: ${formatDateRange(fromIsoDates(params.od, params.do))}`,
+      onRemove: () => setParams({ od: undefined, do: undefined }),
     });
-  };
+  }
+  if (params.cenaOd !== undefined || params.cenaDo !== undefined) {
+    chips.push({
+      key: "cena",
+      label: `Cena: ${formatPriceRange(params.cenaOd, params.cenaDo)}`,
+      onRemove: () => setParams({ cenaOd: undefined, cenaDo: undefined }),
+    });
+  }
 
   const openModal = (receiptId: number) => {
     setModalOpen(true);
@@ -197,122 +125,81 @@ const Receipts = () => {
   useModalDismiss(resetModal);
 
   return (
-    <div data-legacy>
-      <div className="l-container">
-        <div className="receipts">
-          <h1 className="u-pt-1 u-pb-3">Pregled računa</h1>
-          <div className="receipts__search u-mb-1">
-            <div
-              className={
-                searchOpen
-                  ? "receipts__search-wrapper receipts__search-wrapper--open"
-                  : "receipts__search-wrapper"
-              }
-            >
-              <h2
-                className="receipts__search-title u-pb-2"
-                onClick={() => setSearchOpen(!searchOpen)}
-              >
-                Pretraga <i className="arrow arrow--down"></i>
-              </h2>
-              <form className="receipts__search-fields" onSubmit={applyFilters}>
-                <div className="receipts__search-fields-wrapper">
-                  <FormGroup name="id" text="ID" type="number" inline={true} />
-                  <FormGroup
-                    name="unit"
-                    text="Preduzeće/Prodajno mesto"
-                    type="text"
-                    inline={true}
-                  />
-                  <FormGroup name="tin" text="PIB" type="text" inline={true} />
-                  <FormGroup
-                    name="priceFrom"
-                    text="Cena od"
-                    type="number"
-                    inline={true}
-                  />
-                  <FormGroup
-                    name="priceTo"
-                    text="Cena do"
-                    type="number"
-                    inline={true}
-                  />
-                  <div className="receipts__search-date-wrapper">
-                    <span className="receipts__search-lbl">Datum od</span>
-                    <DatePicker
-                      selected={fromDate}
-                      onChange={(date: Date | null) => {
-                        if (date) {
-                          setFromDate(date);
-                        }
-                      }}
-                      selectsStart
-                      startDate={fromDate}
-                      endDate={toDate}
-                      dateFormat="d/MM/yyyy"
-                      popperPlacement="bottom-start"
-                    />
-                  </div>
-                  <div className="receipts__search-date-wrapper">
-                    <span className="receipts__search-lbl">Datum do</span>
-                    <DatePicker
-                      selected={toDate}
-                      onChange={(date: Date | null) => {
-                        if (date) {
-                          setToDate(date);
-                        }
-                      }}
-                      selectsEnd
-                      startDate={fromDate}
-                      endDate={toDate}
-                      minDate={fromDate}
-                      dateFormat="d/MM/yyyy"
-                      popperPlacement="bottom-start"
-                    />
-                  </div>
-                </div>
-                <button
-                  className="btn btn-primary btn-round u-mb-2"
-                  type="submit"
-                >
-                  Pretraži
-                </button>
-              </form>
-            </div>
-          </div>
-          <div className="receipts__sort u-mb-3">
-            <h4 className="receipts__sort-title">Sortiraj po: </h4>
-            <div className="receipts__sort-wrapper">
-              <Dropdown
-                options={sortByOptions}
-                onChange={(value) => setSortBy(String(value.value))}
-                value={sortBy}
-                placeholder="Izaberite opciju"
+    <>
+      <PageContainer>
+        <PageHeader
+          title="Računi"
+          description={
+            isAdmin
+              ? "Računi svih korisnika; račun koji je uneo više korisnika prikazuje se jednom."
+              : "Svi računi koje ste uneli."
+          }
+        />
+        <ListToolbar
+          id="racuni"
+          search={{
+            label: "Pretraga računa",
+            placeholder: "Prodavnica, preduzeće, PIB ili ID računa",
+            value: params.q,
+            onChange: (q) => setParams({ q }, { replace: true }),
+          }}
+          sort={{
+            options: RECEIPT_SORT_OPTIONS,
+            value: params.sort,
+            onChange: (sort) => setParams({ sort }),
+          }}
+          filters={
+            <>
+              <PeriodFilter
+                id="racuni-period"
+                from={params.od}
+                to={params.do}
+                onChange={(from, to) => setParams({ od: from, do: to })}
               />
-              <Dropdown
-                options={sortTypeOptions}
-                onChange={(value) => setSortType(String(value.value))}
-                value={sortType}
-                placeholder="Izaberite opciju"
+              <PriceRangeFilter
+                id="racuni-cena"
+                from={params.cenaOd}
+                to={params.cenaDo}
+                onChange={(from, to) => setParams({ cenaOd: from, cenaDo: to })}
               />
-            </div>
-          </div>
-          {receiptsLoading ? (
-            <div className="receipts__items-empty">
-              <Spinner />
-            </div>
-          ) : receipts.length === 0 ? (
-            <div className="receipts__items-no-results">
-              <h4>
-                {isError
-                  ? "Računi nisu učitani, pokušajte ponovo."
-                  : "Nije pronađen nijedan račun."}
-              </h4>
-            </div>
-          ) : (
-            <div className="receipts__items">
-              {receipts.map((receipt) => {
-                return (
+            </>
+          }
+          chips={chips}
+          onClearFilters={() =>
+            setParams({
+              od: undefined,
+              do: undefined,
+              cenaOd: undefined,
+              cenaDo: undefined,
+            })
+          }
+          onClearAll={() => clearFilters()}
+          resultCount={receiptsQuery.data?.count}
+        />
+        <ListResults
+          query={receiptsQuery}
+          page={page}
+          onPageCorrection={(nextPage) => setPage(nextPage, { replace: true })}
+          getPageHref={getPageHref}
+          countForms={{
+            one: "Pronađen {n} račun",
+            few: "Pronađena {n} računa",
+            other: "Pronađeno {n} računa",
+          }}
+          filtered={params.q !== undefined || chips.length > 0}
+          onClearFilters={() => clearFilters()}
+          emptyTitle={
+            isAdmin ? "Još nema nijednog računa" : "Još nemate nijedan račun"
+          }
+          emptyDescription={
+            isAdmin ? undefined : "Račun unosite na početnoj strani."
+          }
+          errorTitle="Računi nisu učitani"
+        >
+          {(receipts) => (
+            <div data-legacy>
+              <div className="receipts__items">
+                {receipts.map((receipt) => (
                   <ReceiptCard
                     key={receipt.id}
                     id={receipt.id}
@@ -324,128 +211,126 @@ const Receipts = () => {
                     itemsCount={receipt.itemsCount}
                     openModal={openModal}
                   />
-                );
-              })}
+                ))}
+              </div>
             </div>
           )}
-          {!receiptsLoading && pageCount > 1 && (
-            <Paginator
-              pageCount={pageCount}
-              activePage={pageNum}
-              path="/racuni"
-            />
-          )}
-        </div>
-      </div>
+        </ListResults>
+      </PageContainer>
       {modalOpen && (
-        <div className="modal">
-          {modalReceipt ? (
-            <div className="modal__content">
-              <Receipt receipt={modalReceipt} />
-              {userRole === "REGULAR" && (
-                <div className="modal__options">
-                  {!reportOpen && !deletionOpen ? (
-                    <>
-                      <button
-                        className="btn btn-primary btn-primary--yellow btn-round"
-                        onClick={() => setReportOpen(true)}
-                      >
-                        Prijavi nepravilnost
-                      </button>
-                      <button
-                        className="btn btn-primary btn-primary--red btn-round"
-                        onClick={() => setDeletionOpen(true)}
-                      >
-                        Obriši račun
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {reportOpen && (
-                        <div className="report">
-                          <h4 className="report__title">Prijava računa</h4>
-                          <form className="report__form" onSubmit={sendReport}>
-                            <textarea
-                              className="report__form-field"
-                              name="repmsg"
-                              id="repmsg"
-                              placeholder="Ukratko opišite nepravilnost na računu..."
-                            ></textarea>
-                            <span
-                              className={
-                                reportValidation === ""
-                                  ? "u-d-none"
-                                  : "form__error report__form-error"
-                              }
+        <div data-legacy>
+          <div className="modal">
+            {modalReceipt ? (
+              <div className="modal__content">
+                <Receipt receipt={modalReceipt} />
+                {userRole === "REGULAR" && (
+                  <div className="modal__options">
+                    {!reportOpen && !deletionOpen ? (
+                      <>
+                        <button
+                          className="btn btn-primary btn-primary--yellow btn-round"
+                          onClick={() => setReportOpen(true)}
+                        >
+                          Prijavi nepravilnost
+                        </button>
+                        <button
+                          className="btn btn-primary btn-primary--red btn-round"
+                          onClick={() => setDeletionOpen(true)}
+                        >
+                          Obriši račun
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {reportOpen && (
+                          <div className="report">
+                            <h4 className="report__title">Prijava računa</h4>
+                            <form
+                              className="report__form"
+                              onSubmit={sendReport}
                             >
-                              {reportValidation}
-                            </span>
-                            <button
-                              className="btn btn-primary btn-primary--gray btn-round report__form-btn"
-                              type="button"
-                              onClick={() => {
-                                setReportOpen(false);
-                                setReportValidation("");
-                              }}
-                            >
-                              Odustani
-                            </button>
-                            <button
-                              className="btn btn-primary btn-primary--yellow btn-round report__form-btn"
-                              type="submit"
-                            >
-                              Prijavi
-                            </button>
-                          </form>
-                        </div>
-                      )}
-                      {deletionOpen && (
-                        <div className="modal__deletion">
-                          <h4 className="modal__deletion-title">
-                            Brisanje računa
-                          </h4>
-                          <p className="modal__deletion-text">
-                            Da li ste sigurni da želite da obrišete račun?
-                          </p>
-                          <div className="modal__deletion-btn-group">
-                            <button
-                              className="btn btn-primary btn-primary--gray btn-round"
-                              onClick={() => setDeletionOpen(false)}
-                            >
-                              Odustani
-                            </button>
-                            <button
-                              className="btn btn-primary btn-primary--red btn-round"
-                              onClick={() => {
-                                if (modalReceipt) {
-                                  deleteReceipt(modalReceipt.id);
+                              <textarea
+                                className="report__form-field"
+                                name="repmsg"
+                                id="repmsg"
+                                placeholder="Ukratko opišite nepravilnost na računu..."
+                              ></textarea>
+                              <span
+                                className={
+                                  reportValidation === ""
+                                    ? "u-d-none"
+                                    : "form__error report__form-error"
                                 }
-                              }}
-                            >
-                              Obriši
-                            </button>
+                              >
+                                {reportValidation}
+                              </span>
+                              <button
+                                className="btn btn-primary btn-primary--gray btn-round report__form-btn"
+                                type="button"
+                                onClick={() => {
+                                  setReportOpen(false);
+                                  setReportValidation("");
+                                }}
+                              >
+                                Odustani
+                              </button>
+                              <button
+                                className="btn btn-primary btn-primary--yellow btn-round report__form-btn"
+                                type="submit"
+                              >
+                                Prijavi
+                              </button>
+                            </form>
                           </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="modal-empty">
-              <Spinner />
-            </div>
-          )}
-          <span
-            className="close"
-            onClick={() => {
-              resetModal();
-            }}
-          ></span>
+                        )}
+                        {deletionOpen && (
+                          <div className="modal__deletion">
+                            <h4 className="modal__deletion-title">
+                              Brisanje računa
+                            </h4>
+                            <p className="modal__deletion-text">
+                              Da li ste sigurni da želite da obrišete račun?
+                            </p>
+                            <div className="modal__deletion-btn-group">
+                              <button
+                                className="btn btn-primary btn-primary--gray btn-round"
+                                onClick={() => setDeletionOpen(false)}
+                              >
+                                Odustani
+                              </button>
+                              <button
+                                className="btn btn-primary btn-primary--red btn-round"
+                                onClick={() => {
+                                  if (modalReceipt) {
+                                    deleteReceipt(modalReceipt.id);
+                                  }
+                                }}
+                              >
+                                Obriši
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="modal-empty">
+                <Spinner />
+              </div>
+            )}
+            <span
+              className="close"
+              onClick={() => {
+                resetModal();
+              }}
+            ></span>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

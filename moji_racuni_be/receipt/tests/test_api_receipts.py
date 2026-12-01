@@ -6,6 +6,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from company.tests.factories import CompanyFactory, CompanyUnitFactory
 from receipt.models import Item, Receipt
 from receipt.tests.datasets import PERIOD, assert_json
 from receipt.tests.factories import ItemFactory, ReceiptFactory, local
@@ -13,18 +14,6 @@ from receipt.tests.factories import ItemFactory, ReceiptFactory, local
 pytestmark = pytest.mark.django_db
 
 LIST_URL = "/api/receipts/"
-
-FILTER_ALL = {
-    **PERIOD,
-    "id": "%",
-    "unitName": "%",
-    "tin": "%",
-    "priceFrom": 0,
-    "priceTo": 9999999,
-    "orderBy": "date",
-    "ascendingOrder": "asc",
-}
-
 
 def _ids(rows):
     return [row["id"] for row in rows]
@@ -55,22 +44,31 @@ def _a1_detail(d):
 #  GET /api/receipts/ (lista)
 # ----------------------------------------------------------
 
-def test_receipts_list_regular_all(auth_client, stats_data):
+#* Računi iz 2025. (bez A_OUT), od najstarijeg
+PERIOD_OLDEST_FIRST = {**PERIOD, "sort": "date"}
+
+
+def _names(d, rows):
+    by_id = {getattr(d, name).id: name for name in ("a1", "a2", "a3", "a4", "a_out", "b1", "b2")}
+    return [by_id[row["id"]] for row in rows]
+
+
+def test_receipts_list_without_params_returns_all_newest_first(auth_client, stats_data):
     d = stats_data
 
-    response = auth_client(d.alice).get(LIST_URL, FILTER_ALL)
+    response = auth_client(d.alice).get(LIST_URL)
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 4)
-    #* A_OUT je van perioda, B1/B2 su tuđi
-    assert _ids(body["results"]) == [d.a1.id, d.a2.id, d.a3.id, d.a4.id]
+    assert (body["page"], body["pageCount"], body["count"]) == (1, 1, 5)
+    #* Svi parametri su opcioni: bez perioda i cene, podrazumevano sortiranje je od najnovijeg; B1/B2 su tuđi
+    assert _names(d, body["results"]) == ["a4", "a3", "a2", "a1", "a_out"]
 
 
 def test_receipts_list_row_shape(auth_client, stats_data):
     d = stats_data
 
-    row = auth_client(d.alice).get(LIST_URL, FILTER_ALL).json()["results"][0]
+    row = auth_client(d.alice).get(LIST_URL, PERIOD_OLDEST_FIRST).json()["results"][0]
 
     #* Red ima sve što kartica prikazuje (ranije je kartica dohvatala prodajno mesto i sve stavke).
     #* Isti oblik vrednosti kao detalj: DECIMAL -> broj, datum sa pomakom lokalne zone
@@ -89,103 +87,143 @@ def test_receipts_list_row_shape(auth_client, stats_data):
 
 def test_receipts_list_old_filter_path_is_removed(regular_client):
     #* Lista je na korenu resursa (GET /api/receipts/); ranije /api/receipts/filter/
-    assert regular_client.get("/api/receipts/filter/", FILTER_ALL).status_code == 404
+    assert regular_client.get("/api/receipts/filter/", PERIOD).status_code == 404
 
 
 @pytest.mark.parametrize(
     "params, expected",
     [
-        pytest.param({"unitName": "apoteka"}, ["a2"], id="naziv-prodajnog-mesta-case-insensitive"),
-        pytest.param({"unitName": "ALFA"}, ["a1", "a3", "a4"], id="naziv-preduzeca"),
-        pytest.param({"tin": "100000002"}, ["a2"], id="pib"),
-        pytest.param({"tin": "1000"}, ["a1", "a2", "a3", "a4"], id="pib-prefiks"),
+        pytest.param({"q": "apoteka"}, ["a2"], id="naziv-prodajnog-mesta-case-insensitive"),
+        pytest.param({"q": "ALFA"}, ["a1", "a3", "a4"], id="naziv-preduzeca"),
+        pytest.param({"q": "beta apoteka"}, ["a2"], id="naziv-preduzeca-vise-reci"),
+        pytest.param({"q": "  market 2 "}, ["a3"], id="razmaci-na-krajevima"),
+        pytest.param({"q": "100000002"}, ["a2"], id="pib"),
+        pytest.param({"q": "1000000"}, ["a1", "a2", "a3", "a4"], id="pib-prefiks"),
+        pytest.param({"q": ""}, ["a1", "a2", "a3", "a4"], id="prazna-pretraga"),
         pytest.param({"priceFrom": 200, "priceTo": 1000}, ["a1", "a2"], id="iznos-od-do-ukljucivo"),
+        pytest.param({"priceFrom": "1000.00"}, ["a1", "a3"], id="samo-iznos-od"),
+        pytest.param({"priceTo": "250.5"}, ["a2", "a4"], id="samo-iznos-do"),
         pytest.param({"dateFrom": "2025-02-01", "dateTo": "2025-03-01"}, ["a3"], id="period"),
-        pytest.param({"orderBy": "totalPrice", "ascendingOrder": "desc"}, ["a3", "a1", "a2", "a4"], id="sort-iznos-desc"),
-        pytest.param({"orderBy": "nepostojeca_kolona"}, ["a1", "a2", "a3", "a4"], id="nepoznat-orderBy-sort-po-datumu"),
+        pytest.param({"q": "alfa", "priceFrom": 500}, ["a1", "a3"], id="pretraga-i-iznos"),
+        pytest.param({"sort": "-totalPrice"}, ["a3", "a1", "a2", "a4"], id="sort-iznos-opadajuce"),
+        pytest.param({"sort": "totalVat"}, ["a4", "a2", "a1", "a3"], id="sort-pdv"),
+        #* Isti PIB: noviji račun prvi
+        pytest.param({"sort": "tin"}, ["a4", "a3", "a1", "a2"], id="sort-pib"),
+        pytest.param({"sort": "-date"}, ["a4", "a3", "a2", "a1"], id="sort-najnoviji"),
     ],
 )
 def test_receipts_list_params(auth_client, stats_data, params, expected):
     d = stats_data
 
-    rows = auth_client(d.alice).get(LIST_URL, {**FILTER_ALL, **params}).json()["results"]
+    rows = auth_client(stats_data.alice).get(LIST_URL, {**PERIOD_OLDEST_FIRST, **params}).json()["results"]
 
-    assert _ids(rows) == [getattr(d, name).id for name in expected]
+    assert _names(d, rows) == expected
+
+
+@pytest.mark.parametrize(
+    "params, expected",
+    [
+        pytest.param({"dateFrom": "2025-02-01"}, ["a3", "a4"], id="samo-datum-od"),
+        pytest.param({"dateTo": "2025-01-07"}, ["a_out", "a1", "a2"], id="samo-datum-do"),
+    ],
+)
+def test_receipts_list_with_one_period_bound(auth_client, stats_data, params, expected):
+    #* Granica koja nije zadata ne ograničava listu
+    d = stats_data
+
+    rows = auth_client(d.alice).get(LIST_URL, {"sort": "date", **params}).json()["results"]
+
+    assert _names(d, rows) == expected
+
+
+def test_receipts_list_by_exact_id(auth_client, stats_data):
+    #* Ceo broj je i id računa i početak PIB-a (id 1, 10, 100... je i početak PIB-a 100000001)
+    d = stats_data
+    q = str(d.a3.id)
+    receipts = [d.a1, d.a2, d.a3, d.a4]
+    expected = [r.id for r in receipts if r.id == d.a3.id or str(r.companyUnit.company_id).startswith(q)]
+
+    rows = auth_client(d.alice).get(LIST_URL, {**PERIOD_OLDEST_FIRST, "q": q}).json()["results"]
+
+    assert d.a3.id in _ids(rows)
+    assert _ids(rows) == expected
 
 
 def test_receipts_list_period_uses_local_midnight(regular_client, regular_user):
     #* 00:30 po lokalnom vremenu je 23:30 UTC prethodnog dana; pripada danu po lokalnom vremenu
     receipt = ReceiptFactory(user=regular_user, date=local(2025, 3, 2, 0, 30))
 
-    in_day = regular_client.get(LIST_URL, {**FILTER_ALL, "dateFrom": "2025-03-02", "dateTo": "2025-03-03"}).json()
-    day_before = regular_client.get(LIST_URL, {**FILTER_ALL, "dateFrom": "2025-03-01", "dateTo": "2025-03-02"}).json()
+    in_day = regular_client.get(LIST_URL, {"dateFrom": "2025-03-02", "dateTo": "2025-03-03"}).json()
+    day_before = regular_client.get(LIST_URL, {"dateFrom": "2025-03-01", "dateTo": "2025-03-02"}).json()
+    from_day = regular_client.get(LIST_URL, {"dateFrom": "2025-03-02"}).json()
+    until_day = regular_client.get(LIST_URL, {"dateTo": "2025-03-02"}).json()
 
     assert _ids(in_day["results"]) == [receipt.id]
     assert day_before["results"] == []
+    assert _ids(from_day["results"]) == [receipt.id]
+    assert until_day["results"] == []
 
 
 def test_receipts_list_sort_by_unit_name(auth_client, stats_data):
     d = stats_data
 
-    rows = auth_client(d.alice).get(LIST_URL, {**FILTER_ALL, "orderBy": "unitName", "ascendingOrder": "desc"}).json()["results"]
+    rows = auth_client(d.alice).get(LIST_URL, {**PERIOD, "sort": "-unitName"}).json()["results"]
 
-    #* Isti naziv prodajnog mesta (A1, A4): drugi ključ je id u istom smeru
+    #* Isti naziv prodajnog mesta (A1, A4): noviji račun prvi
     assert [row["unitName"] for row in rows] == ["Beta Apoteka Centar", "Alfa Market 2", "Alfa Market 1", "Alfa Market 1"]
-    assert _ids(rows) == [d.a2.id, d.a3.id, d.a4.id, d.a1.id]
-
-
-def test_receipts_list_by_exact_id(auth_client, stats_data):
-    d = stats_data
-
-    rows = auth_client(d.alice).get(LIST_URL, {**FILTER_ALL, "id": d.a3.id}).json()["results"]
-
-    assert _ids(rows) == [d.a3.id]
+    assert _names(d, rows) == ["a2", "a3", "a4", "a1"]
 
 
 def test_receipts_list_admin_deduplicates(admin_api_client, stats_data):
     d = stats_data
 
-    rows = admin_api_client.get(LIST_URL, FILTER_ALL).json()["results"]
+    rows = admin_api_client.get(LIST_URL, PERIOD_OLDEST_FIRST).json()["results"]
 
-    assert _ids(rows) == [d.a1.id, d.a2.id, d.a3.id, d.b2.id, d.a4.id]
+    assert _names(d, rows) == ["a1", "a2", "a3", "b2", "a4"]
+
+
+def test_receipts_list_admin_searches_receipts_of_all_users(admin_api_client, stats_data):
+    d = stats_data
+
+    rows = admin_api_client.get(LIST_URL, {**PERIOD_OLDEST_FIRST, "q": "gama"}).json()["results"]
+
+    assert _names(d, rows) == ["b2"]
 
 
 def test_receipts_list_pagination(regular_client, regular_user):
     receipts = [ReceiptFactory(user=regular_user, date=local(2025, 1, 1 + i, 12, 0)) for i in range(13)]
 
-    page1 = regular_client.get(LIST_URL, FILTER_ALL).json()
-    page2 = regular_client.get(LIST_URL, {**FILTER_ALL, "page": 2}).json()
+    page1 = regular_client.get(LIST_URL).json()
+    page2 = regular_client.get(LIST_URL, {"page": 2}).json()
 
     assert (page1["page"], page1["pageCount"], page1["count"], len(page1["results"])) == (1, 2, 13, 12)
-    assert (page2["page"], _ids(page2["results"])) == (2, [receipts[-1].id])
+    #* Od najnovijeg: na drugoj strani je najstariji račun
+    assert (page2["page"], _ids(page2["results"])) == (2, [receipts[0].id])
 
 
 @pytest.mark.parametrize("page", ["0", "3", "abc", "-1"])
 def test_receipts_list_invalid_page_returns_first_page(regular_client, regular_user, page):
     ReceiptFactory(user=regular_user, date=local(2025, 1, 6, 9, 15))
 
-    body = regular_client.get(LIST_URL, {**FILTER_ALL, "page": page}).json()
+    body = regular_client.get(LIST_URL, {"page": page}).json()
 
     assert (body["page"], body["pageCount"], body["count"], len(body["results"])) == (1, 1, 1, 1)
 
 
 def test_receipts_list_empty(regular_client):
-    body = regular_client.get(LIST_URL, FILTER_ALL).json()
+    body = regular_client.get(LIST_URL).json()
 
     assert body == {"results": [], "page": 1, "pageCount": 1, "count": 0}
 
 
-def test_receipts_list_without_required_params_returns_400(regular_client):
-    params = dict(FILTER_ALL)
-    del params["priceTo"]
-
-    response = regular_client.get(LIST_URL, params)
+def test_receipts_list_with_unknown_sort_returns_400(regular_client):
+    response = regular_client.get(LIST_URL, {"sort": "nepostojeca_kolona"})
 
     assert response.status_code == 400
     assert response.json() == {
         "code": "VALIDATION_ERROR",
         "detail": "Podaci nisu ispravni.",
-        "fieldErrors": {"priceTo": ["Parametar je obavezan."]},
+        "fieldErrors": {"sort": ['Nepodržana vrednost "nepostojeca_kolona".']},
     }
 
 
@@ -194,40 +232,77 @@ def test_receipts_list_without_required_params_returns_400(regular_client):
     [
         pytest.param({"priceFrom": "abc"}, "priceFrom", id="cena-nije-broj"),
         pytest.param({"priceTo": "NaN"}, "priceTo", id="cena-nan"),
+        pytest.param({"priceFrom": "-1"}, "priceFrom", id="negativna-cena"),
+        pytest.param({"priceFrom": "500", "priceTo": "100"}, "priceTo", id="cena-od-vece-od-do"),
         pytest.param({"dateFrom": "2025-13-01"}, "dateFrom", id="nepostojeci-datum"),
         pytest.param({"dateTo": "danas"}, "dateTo", id="datum-tekst"),
         pytest.param({"dateTo": "2025-12-31/"}, "dateTo", id="datum-sa-kosom-crtom"),
         pytest.param({"dateFrom": "2025-12-31", "dateTo": "2025-01-01"}, "dateTo", id="od-posle-do"),
-        pytest.param({"orderBy": ""}, "orderBy", id="prazan-orderBy"),
+        pytest.param({"sort": "date,-totalPrice"}, "sort", id="vise-polja"),
+        pytest.param({"sort": "--date"}, "sort", id="dupli-minus"),
+        pytest.param({"sort": "companyUnit__name"}, "sort", id="kolona-van-liste"),
+        pytest.param({"q": "x" * 101}, "q", id="predugacka-pretraga"),
     ],
 )
 def test_receipts_list_with_invalid_params_returns_400(regular_client, params, field):
-    response = regular_client.get(LIST_URL, {**FILTER_ALL, **params})
+    response = regular_client.get(LIST_URL, params)
 
     assert response.status_code == 400
     assert response.json()["code"] == "VALIDATION_ERROR"
     assert list(response.json()["fieldErrors"]) == [field]
 
 
-@pytest.mark.parametrize("value", ["12a", "-1", "1.5", "1%", "99999999999999999999999"])
-def test_receipts_list_by_non_numeric_id_finds_nothing(auth_client, stats_data, value):
-    rows = auth_client(stats_data.alice).get(LIST_URL, {**FILTER_ALL, "id": value}).json()["results"]
+def test_receipts_list_empty_params_are_ignored(auth_client, stats_data):
+    #* Prazan parametar je isto što i parametar koji nije poslat (podrazumevano sortiranje, bez filtera)
+    d = stats_data
+    client = auth_client(d.alice)
+
+    params = {"q": "", "sort": "", "dateFrom": "", "dateTo": "", "priceFrom": "", "priceTo": ""}
+    rows = client.get(LIST_URL, params).json()["results"]
+
+    assert _names(d, rows) == ["a4", "a3", "a2", "a1", "a_out"]
+
+
+@pytest.mark.parametrize("value", ["12a", "-1", "1.5", "1%", "99999999999999999999999", "abc"])
+def test_receipts_list_search_without_match_finds_nothing(auth_client, stats_data, value):
+    rows = auth_client(stats_data.alice).get(LIST_URL, {"q": value}).json()["results"]
 
     assert rows == []
 
 
-def test_receipts_list_by_non_numeric_tin_finds_nothing(auth_client, stats_data):
-    rows = auth_client(stats_data.alice).get(LIST_URL, {**FILTER_ALL, "tin": "abc"}).json()["results"]
-
-    assert rows == []
-
-
-def test_receipts_list_search_text_is_literal(auth_client, stats_data):
+def test_receipts_list_search_wildcards_are_literal(auth_client, stats_data):
     #* "_" i "%" unutar teksta pretrage nisu džokeri
     client = auth_client(stats_data.alice)
 
-    assert client.get(LIST_URL, {**FILTER_ALL, "unitName": "Alfa_Market"}).json()["results"] == []
-    assert client.get(LIST_URL, {**FILTER_ALL, "unitName": "Alfa%1"}).json()["results"] == []
+    assert client.get(LIST_URL, {"q": "Alfa_Market"}).json()["results"] == []
+    assert client.get(LIST_URL, {"q": "Alfa%1"}).json()["results"] == []
+    assert client.get(LIST_URL, {"q": "%"}).json()["results"] == []
+    assert client.get(LIST_URL, {"q": "_"}).json()["results"] == []
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        pytest.param("50%", id="procenat"),
+        pytest.param("_akcija_", id="donja-crta"),
+        pytest.param("M&M", id="ampersand"),
+        pytest.param("#7", id="taraba"),
+        pytest.param("ćevapdžinica", id="dijakritici"),
+        pytest.param("cevapdzinica", id="bez-dijakritika"),
+        pytest.param("ЋЕВАПЏИНИЦА", id="cirilica"),
+    ],
+)
+def test_receipts_list_search_special_characters(regular_client, regular_user, q):
+    #* Nazivi se čuvaju latinicom; tekst unet ćirilicom se traži i preslovljen
+    unit = CompanyUnitFactory(
+        name="M&M #7 Ćevapdžinica 50% _akcija_", company=CompanyFactory(tin=987654321, name="Roštilj M&M")
+    )
+    receipt = ReceiptFactory(user=regular_user, companyUnit=unit)
+    ReceiptFactory(user=regular_user)
+
+    rows = regular_client.get(LIST_URL, {"q": q}).json()["results"]
+
+    assert _ids(rows) == [receipt.id]
 
 
 def test_receipts_list_reads_only_one_page_from_database(regular_client, regular_user):
@@ -235,7 +310,7 @@ def test_receipts_list_reads_only_one_page_from_database(regular_client, regular
         ReceiptFactory(user=regular_user, date=local(2025, 1, 1 + i, 12, 0))
 
     with CaptureQueriesContext(connection) as ctx:
-        body = regular_client.get(LIST_URL, {**FILTER_ALL, "page": 2}).json()
+        body = regular_client.get(LIST_URL, {"page": 2}).json()
 
     assert (body["page"], body["pageCount"], len(body["results"])) == (2, 3, 12)
     #* COUNT za broj stranica + jedan upit sa LIMIT/OFFSET (ne čita se cela tabela)
@@ -252,7 +327,7 @@ def test_receipts_list_query_count_does_not_depend_on_rows(regular_client, regul
         ItemFactory.create_batch(2, receipt=ReceiptFactory(user=regular_user, date=local(2025, 1, 1 + i, 12, 0)))
 
     with django_assert_num_queries(3):
-        body = regular_client.get(LIST_URL, FILTER_ALL).json()
+        body = regular_client.get(LIST_URL, {"q": "mesto", "priceFrom": 0}).json()
 
     assert len(body["results"]) == receipts_count
     assert {row["itemsCount"] for row in body["results"]} == {2}
@@ -262,14 +337,14 @@ def test_receipts_list_pages_are_stable_for_equal_sort_values(regular_client, re
     #* Isti datum kod svih računa: drugi ključ sortiranja (id) sprečava ponavljanje/preskakanje između stranica
     receipts = [ReceiptFactory(user=regular_user, date=local(2025, 1, 1, 12, 0)) for _ in range(13)]
 
-    page1 = regular_client.get(LIST_URL, FILTER_ALL).json()["results"]
-    page2 = regular_client.get(LIST_URL, {**FILTER_ALL, "page": 2}).json()["results"]
+    page1 = regular_client.get(LIST_URL, {"sort": "date"}).json()["results"]
+    page2 = regular_client.get(LIST_URL, {"sort": "date", "page": 2}).json()["results"]
 
     assert _ids(page1) + _ids(page2) == [r.id for r in receipts]
 
 
 def test_receipts_list_for_anonymous_returns_401(api_client):
-    response = api_client.get(LIST_URL, FILTER_ALL)
+    response = api_client.get(LIST_URL)
 
     assert response.status_code == 401
     assert response.json() == {"code": "NOT_AUTHENTICATED", "detail": "Niste prijavljeni."}
