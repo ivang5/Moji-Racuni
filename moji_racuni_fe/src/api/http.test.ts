@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, errorMessage, fieldError } from "./errors";
-import { buildUrl, request } from "./http";
+import { buildUrl, refreshSession, request } from "./http";
 
 const base64url = (value: object) =>
   btoa(JSON.stringify(value))
@@ -256,6 +256,39 @@ describe("request: tokeni", () => {
       "application/json",
     );
     expect(init?.body).toBe(JSON.stringify({ username: "u", password: "p" }));
+  });
+});
+
+describe("refreshSession", () => {
+  it("osvežava i token koji još važi", async () => {
+    const newTokens = { access: makeToken(1800), refresh: "novi" };
+    storeTokens({ access: makeToken(1800), refresh: "stari" });
+    fetchMock.mockResolvedValue(jsonResponse(200, newTokens));
+
+    await refreshSession();
+
+    expect(refreshCalls()).toHaveLength(1);
+    expect(JSON.parse(String(refreshCalls()[0]?.[1]?.body))).toEqual({
+      refresh: "stari",
+    });
+    expect(storedTokens()).toEqual(newTokens);
+  });
+
+  it("odbijen refresh odjavljuje korisnika", async () => {
+    storeTokens({ access: makeToken(1800), refresh: "ponisten" });
+    fetchMock.mockResolvedValue(jsonResponse(401, { code: "token_not_valid" }));
+
+    const error = await caught(refreshSession());
+
+    expect(error.code).toBe("NOT_AUTHENTICATED");
+    expect(localStorage.getItem("authTokens")).toBeNull();
+  });
+
+  it("bez tokena ne šalje zahtev", async () => {
+    const error = await caught(refreshSession());
+
+    expect(error.code).toBe("NOT_AUTHENTICATED");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

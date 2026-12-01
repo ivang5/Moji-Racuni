@@ -102,6 +102,23 @@ def test_token_refresh_rotates_refresh_token_and_keeps_claims(api_client, regula
     assert claims["role"] == "REGULAR"
 
 
+def test_token_refresh_renews_username_and_role_claims(api_client, regular_user):
+    tokens = _obtain(api_client, "regular")
+    regular_user.username = "regular_novo"
+    regular_user.role = User.Role.ADMIN
+    regular_user.save()
+
+    response = api_client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
+
+    assert response.status_code == 200
+    #* Claim-ovi se čitaju iz baze, a ne kopiraju iz starog tokena (i u novom refresh tokenu)
+    for token in (response.json()["access"], response.json()["refresh"]):
+        claims = _claims(token)
+        assert claims["username"] == "regular_novo"
+        assert claims["role"] == "ADMIN"
+        assert claims["user_id"] == str(regular_user.id)
+
+
 def test_token_with_numeric_user_id_claim_still_refreshes_and_authenticates(api_client, regular_user):
     #* Starije verzije simplejwt-a su user_id upisivale kao broj; takve sesije moraju i dalje da rade
     refresh = MyTokenObtainPairSerializer.get_token(regular_user)

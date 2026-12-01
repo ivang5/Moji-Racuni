@@ -27,6 +27,7 @@ export interface JwtPayload {
   iat: number;
 }
 
+export type LoginInput = Schemas["MyTokenObtainPairRequest"];
 export type RegistrationInput = Schemas["RegistrationRequest"];
 
 // --- Korisnici ---

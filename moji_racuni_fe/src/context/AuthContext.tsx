@@ -12,14 +12,17 @@ import {
   obtainTokens,
   registerUser,
 } from "../services/authService";
-import type { JwtPayload, RegistrationInput } from "../types/api";
+import type { JwtPayload, LoginInput, RegistrationInput } from "../types/api";
 
 export type AuthContextValue = {
   user: JwtPayload | null;
-  /** Baca ApiError (401 za pogrešne podatke, 429 za previše pokušaja). */
-  login: (username: string, password: string) => Promise<void>;
-  /** Registracija pa prijava; baca ApiError (400 sa greškama po poljima, 409, 429). */
-  register: (input: RegistrationInput) => Promise<void>;
+  /** Prijava pa početna strana; baca ApiError (401 za pogrešne podatke, 429 za previše pokušaja). */
+  login: (input: LoginInput) => Promise<void>;
+  /**
+   * Registracija pa prijava. Baca ApiError kada registracija ne uspe (400 sa greškama po poljima,
+   * 429); `loggedIn` je false kada je nalog napravljen, ali prijava posle toga nije uspela.
+   */
+  register: (input: RegistrationInput) => Promise<{ loggedIn: boolean }>;
   logout: () => void;
 };
 
@@ -33,8 +36,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const user = useSyncExternalStore(tokenStore.subscribe, tokenStore.getUser);
 
   const login = useCallback(
-    async (username: string, password: string) => {
-      tokenStore.setTokens(await obtainTokens(username, password));
+    async (input: LoginInput) => {
+      tokenStore.setTokens(await obtainTokens(input));
       navigate("/");
     },
     [navigate],
@@ -43,7 +46,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const register = useCallback(
     async (input: RegistrationInput) => {
       await registerUser(input);
-      await login(input.username, input.password);
+      try {
+        await login({ username: input.username, password: input.password });
+      } catch {
+        return { loggedIn: false };
+      }
+      return { loggedIn: true };
     },
     [login],
   );

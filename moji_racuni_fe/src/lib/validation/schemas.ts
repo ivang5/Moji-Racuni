@@ -39,6 +39,13 @@ export const emailSchema = z
   .min(1, "Email ne može biti prazan!")
   .pipe(z.email("Email nije validan!"));
 
+/**
+ * Pravila za novu lozinku koja proverava BE (Django validatori: dužina, česte lozinke, samo cifre,
+ * sličnost sa podacima korisnika). Prikazuju se unapred; FE proverava samo da lozinka nije prazna.
+ */
+export const PASSWORD_RULES =
+  "Najmanje 8 znakova. Ne sme biti česta lozinka, samo od cifara ni slična korisničkom imenu ili email-u.";
+
 /** Lozinka se ne skraćuje (razmaci su deo lozinke), ali ne sme biti prazna. */
 export const passwordSchema = z
   .string()
