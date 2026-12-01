@@ -7,7 +7,9 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 from account import selectors
@@ -25,14 +27,35 @@ from .serializers import (
 )
 
 
+def set_user_claims(token, user):
+    """Claim-ovi koje FE čita iz tokena: korisničko ime (prikaz) i uloga (meni i rute)."""
+    token['username'] = user.username
+    token['role'] = user.role
+
+
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
-        # Custom claims
-        token['username'] = user.username
-        token['role'] = user.role
+        set_user_claims(token, user)
         return token
+
+
+class UserClaimsRefreshToken(RefreshToken):
+    """
+    Refresh token čiji se claim-ovi korisnika pri učitavanju obnavljaju iz baze. Refresh kopira
+    claim-ove u nove tokene, pa bi se bez toga promena korisničkog imena videla tek posle nove prijave.
+    """
+
+    def __init__(self, token=None, verify=True):
+        super().__init__(token, verify)
+        if token is None:
+            return
+        user_id = self.payload.get(api_settings.USER_ID_CLAIM)
+        user = User.objects.filter(**{api_settings.USER_ID_FIELD: user_id}).only('username', 'role').first()
+        #* Obrisan korisnik: refresh odbija TokenRefreshSerializer
+        if user is not None:
+            set_user_claims(self, user)
 
 
 class MyTokenObtainPairView(TokenObtainPairView):
@@ -43,7 +66,12 @@ class MyTokenObtainPairView(TokenObtainPairView):
 
 
 class MyTokenRefreshSerializer(TokenRefreshSerializer):
-    """Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog korisnika), a ne 500."""
+    """
+    Novi tokeni nose trenutno korisničko ime i ulogu. Refresh token obrisanog korisnika daje 401
+    (kao i token neaktivnog korisnika), a ne 500.
+    """
+
+    token_class = UserClaimsRefreshToken
 
     def validate(self, attrs):
         try:

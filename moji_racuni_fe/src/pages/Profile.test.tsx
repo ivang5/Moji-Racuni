@@ -1,0 +1,287 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/api/errors";
+import { refreshSession } from "@/api/http";
+import AuthContext, { type AuthContextValue } from "@/context/AuthContext";
+import Profile from "@/pages/Profile";
+import {
+  getUser,
+  updateUser,
+  updateUserPassword,
+} from "@/services/userService";
+import type { User, UserRole } from "@/types/api";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/services/userService", () => ({
+  getUser: vi.fn(),
+  filterUsers: vi.fn(),
+  updateUser: vi.fn(),
+  updateUserPassword: vi.fn(),
+}));
+vi.mock("@/api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/http")>()),
+  refreshSession: vi.fn().mockResolvedValue(undefined),
+}));
+
+const makeUser = (overrides: Partial<User> = {}): User => ({
+  id: 7,
+  username: "qa_korisnik",
+  email: "qa@example.com",
+  role: "REGULAR",
+  date_joined: "2026-01-15T00:30:00+01:00",
+  is_active: true,
+  ...overrides,
+});
+
+const renderProfile = (role: UserRole = "REGULAR") => {
+  const auth: AuthContextValue = {
+    user: { user_id: "7", username: "qa_korisnik", role, exp: 0, iat: 0 },
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+  };
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter initialEntries={["/profil"]}>
+          <Profile />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+};
+
+const validationError = (fieldErrors: Record<string, string[]>) =>
+  new ApiError("Podaci nisu ispravni.", {
+    code: "VALIDATION_ERROR",
+    status: 400,
+    detail: "Podaci nisu ispravni.",
+    fieldErrors,
+  });
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+const openDialog = async (button: string, title: string) => {
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  return screen.findByRole("dialog", { name: title });
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+
+describe("Profil", () => {
+  it("prikazuje podatke naloga i link na prijave za REGULAR-a", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    await screen.findByText("qa@example.com");
+    const details = screen.getAllByRole("definition");
+    expect(details.map((item) => item.textContent)).toEqual([
+      "qa_korisnik",
+      "qa@example.com",
+      "15/01/2026",
+      "Korisnik",
+    ]);
+    expect(screen.getByRole("link", { name: "Moje prijave" })).toHaveAttribute(
+      "href",
+      "/prijave",
+    );
+  });
+
+  it("ADMIN vidi ulogu Administrator i nema link na svoje prijave", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser({ role: "ADMIN" }));
+    renderProfile("ADMIN");
+
+    expect(await screen.findByText("Administrator")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Moje prijave" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("greška pri učitavanju nudi ponovni pokušaj", async () => {
+    vi.mocked(getUser)
+      .mockRejectedValueOnce(
+        new ApiError("Server error.", { code: "SERVER_ERROR" }),
+      )
+      .mockResolvedValueOnce(makeUser());
+    renderProfile();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pokušaj ponovo" }),
+    );
+
+    expect(await screen.findByText("qa@example.com")).toBeInTheDocument();
+  });
+});
+
+describe("Profil: izmena podataka", () => {
+  it("forma je popunjena; čuva izmene i osvežava token", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUser).mockResolvedValue(makeUser({ username: "qa_novo" }));
+    renderProfile();
+
+    const dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    expect(within(dialog).getByLabelText("Korisničko ime")).toHaveValue(
+      "qa_korisnik",
+    );
+    expect(within(dialog).getByLabelText("Email")).toHaveValue(
+      "qa@example.com",
+    );
+
+    type("Korisničko ime", "qa_novo");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Podaci su uspešno promenjeni.",
+      ),
+    );
+    expect(updateUser).toHaveBeenCalledWith(7, {
+      username: "qa_novo",
+      email: "qa@example.com",
+    });
+    // Novo korisničko ime u tokenu (zaglavlje)
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Izmena podataka" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("zauzeto korisničko ime prikazuje uz polje, dijalog ostaje otvoren", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUser).mockRejectedValue(
+      validationError({ username: ["Korisničko ime je zauzeto."] }),
+    );
+    renderProfile();
+
+    const dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    type("Korisničko ime", "qa_admin");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+
+    const username = within(dialog).getByLabelText("Korisničko ime");
+    await waitFor(() => expect(username).toHaveFocus());
+    expect(username).toHaveAccessibleDescription(/Korisničko ime je zauzeto\./);
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("odustajanje vraća sačuvane vrednosti", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    let dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    type("Korisničko ime", "nesto_drugo");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Odustani" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Izmena podataka" }),
+      ).not.toBeInTheDocument(),
+    );
+
+    dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    expect(within(dialog).getByLabelText("Korisničko ime")).toHaveValue(
+      "qa_korisnik",
+    );
+  });
+});
+
+describe("Profil: promena lozinke", () => {
+  it("proverava ponovljenu lozinku pre slanja", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    const dialog = await openDialog("Promeni lozinku", "Promena lozinke");
+    type("Trenutna lozinka", "stara");
+    type("Nova lozinka", "NovaLozinka-2026");
+    type("Ponovite novu lozinku", "NovaLozinka-2027");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Promeni lozinku" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(dialog).getByLabelText("Ponovite novu lozinku"),
+      ).toHaveAccessibleDescription("Lozinke moraju biti iste!"),
+    );
+    expect(updateUserPassword).not.toHaveBeenCalled();
+  });
+
+  it("pogrešna trenutna lozinka sa BE-a stoji uz polje", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUserPassword).mockRejectedValue(
+      validationError({ currentPassword: ["Trenutna lozinka nije ispravna."] }),
+    );
+    renderProfile();
+
+    const dialog = await openDialog("Promeni lozinku", "Promena lozinke");
+    type("Trenutna lozinka", "pogresna");
+    type("Nova lozinka", "NovaLozinka-2026");
+    type("Ponovite novu lozinku", "NovaLozinka-2026");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Promeni lozinku" }),
+    );
+
+    const current = within(dialog).getByLabelText("Trenutna lozinka");
+    await waitFor(() => expect(current).toHaveFocus());
+    expect(current).toHaveAccessibleDescription(
+      "Trenutna lozinka nije ispravna.",
+    );
+  });
+
+  it("šalje trenutnu i novu lozinku i zatvara dijalog", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUserPassword).mockResolvedValue({
+      access: "novi-access",
+      refresh: "novi-refresh",
+    });
+    renderProfile();
+
+    const dialog = await openDialog("Promeni lozinku", "Promena lozinke");
+    expect(
+      within(dialog).getByLabelText("Nova lozinka"),
+    ).toHaveAccessibleDescription(/Najmanje 8 znakova/);
+    type("Trenutna lozinka", "stara");
+    type("Nova lozinka", "NovaLozinka-2026");
+    type("Ponovite novu lozinku", "NovaLozinka-2026");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Promeni lozinku" }),
+    );
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Lozinka je uspešno promenjena.",
+      ),
+    );
+    expect(updateUserPassword).toHaveBeenCalledWith(7, {
+      currentPassword: "stara",
+      password: "NovaLozinka-2026",
+    });
+    // Nov par tokena sa BE-a (ostali refresh tokeni su poništeni)
+    expect(JSON.parse(localStorage.getItem("authTokens") ?? "null")).toEqual({
+      access: "novi-access",
+      refresh: "novi-refresh",
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Promena lozinke" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+});

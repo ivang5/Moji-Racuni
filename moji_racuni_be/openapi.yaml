@@ -1425,8 +1425,9 @@ components:
       - username
     MyTokenRefresh:
       type: object
-      description: Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog
-        korisnika), a ne 500.
+      description: |-
+        Novi tokeni nose trenutno korisničko ime i ulogu. Refresh token obrisanog korisnika daje 401
+        (kao i token neaktivnog korisnika), a ne 500.
       properties:
         refresh:
           type: string
@@ -1438,8 +1439,9 @@ components:
       - refresh
     MyTokenRefreshRequest:
       type: object
-      description: Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog
-        korisnika), a ne 500.
+      description: |-
+        Novi tokeni nose trenutno korisničko ime i ulogu. Refresh token obrisanog korisnika daje 401
+        (kao i token neaktivnog korisnika), a ne 500.
       properties:
         refresh:
           type: string

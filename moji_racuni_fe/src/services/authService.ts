@@ -1,10 +1,15 @@
 import { request } from "../api/http";
-import type { AuthTokens, RegistrationInput, User } from "../types/api";
+import type {
+  AuthTokens,
+  LoginInput,
+  RegistrationInput,
+  User,
+} from "../types/api";
 
-export const obtainTokens = (username: string, password: string) =>
+export const obtainTokens = (input: LoginInput) =>
   request<AuthTokens>("/api/token/", {
     method: "POST",
-    json: { username, password },
+    json: input,
     auth: false,
   });
 

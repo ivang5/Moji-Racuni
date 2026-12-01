@@ -172,6 +172,18 @@ const getValidTokens = async (): Promise<AuthTokens> => {
   return refreshOrEndSession(tokens);
 };
 
+/**
+ * Osvežava tokene odmah, bez obzira na istek: BE pri refresh-u upisuje trenutno korisničko ime i
+ * ulogu, pa se tako u tokenu vidi izmena profila. Odbijen refresh odjavljuje korisnika.
+ */
+export const refreshSession = async (): Promise<void> => {
+  const tokens = tokenStore.getTokens();
+  if (!tokens) {
+    throw sessionExpired();
+  }
+  await refreshOrEndSession(tokens);
+};
+
 /** Tokeni za ponovljen zahtev posle 401 na zahtev poslat sa `used` tokenima. */
 const getTokensAfterUnauthorized = async (
   used: AuthTokens,

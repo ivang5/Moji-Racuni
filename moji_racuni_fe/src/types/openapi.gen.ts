@@ -605,12 +605,18 @@ export interface components {
       username: string;
       password: string;
     };
-    /** @description Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog korisnika), a ne 500. */
+    /**
+     * @description Novi tokeni nose trenutno korisničko ime i ulogu. Refresh token obrisanog korisnika daje 401
+     *     (kao i token neaktivnog korisnika), a ne 500.
+     */
     MyTokenRefresh: {
       refresh: string;
       readonly access: string;
     };
-    /** @description Refresh token obrisanog korisnika daje 401 (kao i token neaktivnog korisnika), a ne 500. */
+    /**
+     * @description Novi tokeni nose trenutno korisničko ime i ulogu. Refresh token obrisanog korisnika daje 401
+     *     (kao i token neaktivnog korisnika), a ne 500.
+     */
     MyTokenRefreshRequest: {
       refresh: string;
     };
