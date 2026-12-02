@@ -33,6 +33,7 @@ type ListResultsProps<T> = {
   emptyTitle: string;
   emptyDescription?: string;
   errorTitle: string;
+  skeleton?: ReactNode;
   children: (items: T[]) => ReactNode;
 };
 
@@ -47,6 +48,7 @@ const ListResults = <T,>({
   emptyTitle,
   emptyDescription,
   errorTitle,
+  skeleton = <CardGridSkeleton />,
   children,
 }: ListResultsProps<T>) => {
   const { data, isError, isFetching, isPlaceholderData, refetch } = query;
@@ -79,7 +81,7 @@ const ListResults = <T,>({
         }
       />
     ) : (
-      <CardGridSkeleton />
+      skeleton
     );
   }
 

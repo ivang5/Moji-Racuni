@@ -13,6 +13,9 @@ from moji_racuni_be.serializers import SerbianMessagesMixin
 COMPANY_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 COMPANY_IMAGE_MAX_DIMENSION = 4096
 
+#* Opis tipa je opcion i kratak (FE ima isto ograničenje)
+COMPANY_TYPE_DESCRIPTION_MAX_LENGTH = 300
+
 #* Iznosi iz agregata (SUM) se vraćaju bez zaokruživanja
 MONEY = {"max_digits": None, "decimal_places": None, "read_only": True}
 
@@ -51,9 +54,10 @@ class FieldUniqueTogetherValidator(UniqueTogetherValidator):
 
 
 class CompanyTypeSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
-    """Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik."""
+    """Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. Opis je opcion (izostavljen = prazan)."""
 
     user = serializers.HiddenField(default=serializers.CurrentUserDefault())
+    description = serializers.CharField(max_length=COMPANY_TYPE_DESCRIPTION_MAX_LENGTH, allow_blank=True, default="")
 
     class Meta:
         model = CompanyType

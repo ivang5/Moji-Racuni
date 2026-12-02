@@ -1298,7 +1298,8 @@ components:
       - unitCount
     CompanyType:
       type: object
-      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik.
+      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. Opis
+        je opcion (izostavljen = prazan).
       properties:
         id:
           type: integer
@@ -1308,8 +1309,9 @@ components:
           maxLength: 150
         description:
           type: string
+          default: ''
+          maxLength: 300
       required:
-      - description
       - id
       - name
     CompanyTypeAssignRequest:
@@ -1323,7 +1325,8 @@ components:
       - type
     CompanyTypeRequest:
       type: object
-      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik.
+      description: Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. Opis
+        je opcion (izostavljen = prazan).
       properties:
         name:
           type: string
@@ -1331,9 +1334,9 @@ components:
           maxLength: 150
         description:
           type: string
-          minLength: 1
+          default: ''
+          maxLength: 300
       required:
-      - description
       - name
     CompanyTypeStat:
       type: object

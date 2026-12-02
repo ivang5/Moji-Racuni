@@ -72,11 +72,22 @@ def test_create_type_with_name_used_by_other_user_is_allowed(alice_client):
     assert response.status_code == 201
 
 
-def test_create_type_without_description_returns_400(regular_client):
-    response = regular_client.post(URL, {"name": "Restoran"}, format="json")
+@pytest.mark.parametrize("payload", [{"name": "Restoran"}, {"name": "Restoran", "description": ""}], ids=["bez-opisa", "prazan-opis"])
+def test_create_type_without_description(regular_client, payload):
+    response = regular_client.post(URL, payload, format="json")
 
-    assert response.status_code == 400
-    assert response.json()["fieldErrors"] == {"description": ["Polje je obavezno."]}
+    assert response.status_code == 201
+    assert response.json()["description"] == ""
+    assert CompanyType.objects.get(id=response.json()["id"]).description == ""
+
+
+def test_create_type_description_length_limit(regular_client):
+    ok = regular_client.post(URL, {"name": "Restoran", "description": "x" * 300}, format="json")
+    too_long = regular_client.post(URL, {"name": "Kafić", "description": "x" * 301}, format="json")
+
+    assert ok.status_code == 201
+    assert too_long.status_code == 400
+    assert too_long.json()["fieldErrors"] == {"description": ["Najviše 300 znakova."]}
 
 
 def test_create_type_always_belongs_to_current_user(regular_client, regular_user, other_regular_user):
@@ -138,10 +149,21 @@ def test_update_own_type_to_name_of_other_own_type_returns_400(alice_client, sta
 
 
 def test_update_own_type_with_invalid_data_returns_400(alice_client, stats_data):
-    response = alice_client.put(f"{URL}{stats_data.alice_market.id}/", {"name": "Bez opisa"}, format="json")
+    response = alice_client.put(f"{URL}{stats_data.alice_market.id}/", {"name": "Market", "description": "x" * 301}, format="json")
 
     assert response.status_code == 400
     assert list(response.json()["fieldErrors"]) == ["description"]
+
+
+def test_update_own_type_without_description_clears_it(alice_client, stats_data):
+    t = stats_data.alice_market
+
+    response = alice_client.put(f"{URL}{t.id}/", {"name": "Market"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": t.id, "name": "Market", "description": ""}
+    t.refresh_from_db()
+    assert t.description == ""
 
 
 def test_update_type_of_other_user_returns_404(alice_client, stats_data):

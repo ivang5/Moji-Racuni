@@ -8,7 +8,7 @@ class CompanyType(models.Model):
     """Lični tip preduzeća (npr. "Market"); svaki korisnik ima svoje tipove."""
 
     name = models.CharField(max_length=150)
-    description = models.TextField()
+    description = models.TextField(blank=True)
     user = models.ForeignKey(User, db_column='user', on_delete=models.CASCADE, null=False)
 
     class Meta:

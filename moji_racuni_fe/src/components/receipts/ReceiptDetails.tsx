@@ -1,6 +1,6 @@
-import { ExternalLinkIcon, StoreIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { cn } from "cn";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import CompanyAvatar from "@/components/companies/CompanyAvatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -40,14 +40,7 @@ const ReceiptDetails = ({ receipt, className }: ReceiptDetailsProps) => {
   return (
     <div className={cn("@container flex flex-col gap-5", className)}>
       <div className="flex items-center gap-3">
-        <Avatar size="lg">
-          {company?.image && (
-            <AvatarImage src={company.image} alt="" className="bg-white" />
-          )}
-          <AvatarFallback>
-            <StoreIcon className="size-5" aria-hidden="true" />
-          </AvatarFallback>
-        </Avatar>
+        <CompanyAvatar image={company?.image} />
         <div className="min-w-0">
           <p className="font-heading font-medium wrap-break-word">
             {company?.name ?? "Nepoznato preduzeće"}

@@ -140,3 +140,37 @@ export const receiptReportSchema = z.object({
 export const reportResponseSchema = z.object({
   response: reportTextSchema("Unesite odgovor na prijavu."),
 });
+
+/** Najveće dužine naziva i opisa tipa preduzeća (ista ograničenja proverava i BE). */
+export const COMPANY_TYPE_NAME_MAX_LENGTH = 150;
+export const COMPANY_TYPE_DESCRIPTION_MAX_LENGTH = 300;
+
+/** Lični tip preduzeća (npr. "Market"); opis je opcion. */
+export const companyTypeSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Unesite naziv tipa.")
+    .max(
+      COMPANY_TYPE_NAME_MAX_LENGTH,
+      `Unesite najviše ${COMPANY_TYPE_NAME_MAX_LENGTH} karaktera.`,
+    ),
+  description: z
+    .string()
+    .trim()
+    .max(
+      COMPANY_TYPE_DESCRIPTION_MAX_LENGTH,
+      `Unesite najviše ${COMPANY_TYPE_DESCRIPTION_MAX_LENGTH} karaktera.`,
+    ),
+});
+
+/** Logo preduzeća: formati i najveća veličina fajla koje prihvata BE. */
+export const COMPANY_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const COMPANY_IMAGE_MAX_SIZE = 2 * 1024 * 1024;
+
+export const companyImageSchema = z.object({
+  image: z
+    .file("Izaberite sliku.")
+    .mime(COMPANY_IMAGE_TYPES, "Dozvoljeni formati slike su JPG, PNG i WEBP.")
+    .max(COMPANY_IMAGE_MAX_SIZE, "Slika može imati najviše 2 MB."),
+});
