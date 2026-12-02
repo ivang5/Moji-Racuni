@@ -8,7 +8,9 @@ import {
   profileInfoSchema,
   receiptImportSchema,
   receiptLinkSchema,
+  receiptReportSchema,
   registrationSchema,
+  reportResponseSchema,
   usernameSchema,
 } from "@/lib/validation/schemas";
 
@@ -210,5 +212,41 @@ describe("receiptImportSchema", () => {
     expect(errorsOf(receiptImportSchema, { url: "" })).toEqual({
       url: "Polje za unos računa ne sme biti prazno!",
     });
+  });
+});
+
+describe("receiptReportSchema i reportResponseSchema", () => {
+  it.each([
+    ["", "Opišite nepravilnost na računu."],
+    ["   ", "Opišite nepravilnost na računu."],
+    ["123456789", "Unesite bar 10 karaktera."],
+    // Razmaci na krajevima se ne računaju
+    ["  123456789  ", "Unesite bar 10 karaktera."],
+    ["a".repeat(1001), "Unesite najviše 1000 karaktera."],
+  ])("prijava %j: %s", (request, message) => {
+    expect(errorsOf(receiptReportSchema, { request })).toEqual({
+      request: message,
+    });
+  });
+
+  it("prijava: prihvata 10 i 1000 karaktera i skraćuje razmake", () => {
+    expect(receiptReportSchema.parse({ request: "  1234567890  " })).toEqual({
+      request: "1234567890",
+    });
+    expect(
+      receiptReportSchema.safeParse({ request: "a".repeat(1000) }).success,
+    ).toBe(true);
+  });
+
+  it("odgovor ima istu dužinu i svoju poruku za prazno polje", () => {
+    expect(errorsOf(reportResponseSchema, { response: " " })).toEqual({
+      response: "Unesite odgovor na prijavu.",
+    });
+    expect(errorsOf(reportResponseSchema, { response: "kratko" })).toEqual({
+      response: "Unesite bar 10 karaktera.",
+    });
+    expect(
+      reportResponseSchema.safeParse({ response: "Hvala na prijavi." }).success,
+    ).toBe(true);
   });
 });

@@ -5,8 +5,10 @@ import {
   apiDateFormatter,
   dateFormatter,
   dateTimeFormatter,
+  formatAmount,
   formatChartVal,
   formatPrice,
+  formatQuantity,
   getAllTime,
   getLastMonth,
   getLastYear,
@@ -39,6 +41,27 @@ describe("formatPrice", () => {
     [-0.001, "0,00"],
   ])("formatira %s kao %s", (input, expected) => {
     expect(formatPrice(input)).toBe(expected);
+  });
+});
+
+describe("formatAmount", () => {
+  it("dodaje oznaku valute", () => {
+    expect(formatAmount(1234.5)).toBe("1.234,50 RSD");
+    expect(formatAmount(0)).toBe("0,00 RSD");
+  });
+});
+
+describe("formatQuantity", () => {
+  it.each([
+    [1, "KOM", "1 kom"],
+    // Komadi su ceo broj
+    [2.0004, "KOM", "2 kom"],
+    [1.884, "KG", "1,884 kg"],
+    [0.5, "L", "0,5 l"],
+    [1250, "G", "1.250 g"],
+    [3, "KUT", "3 kut"],
+  ])("%s %s -> %s", (quantity, unit, expected) => {
+    expect(formatQuantity(quantity, unit)).toBe(expected);
   });
 });
 

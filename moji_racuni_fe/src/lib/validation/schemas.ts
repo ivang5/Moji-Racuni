@@ -112,3 +112,31 @@ export const passwordChangeSchema = z
 export const receiptImportSchema = z.object({
   url: receiptLinkSchema,
 });
+
+/** Najveća dužina teksta prijave i odgovora (isto ograničenje proverava i BE). */
+export const REPORT_TEXT_MAX_LENGTH = 1000;
+const REPORT_TEXT_MIN_LENGTH = 10;
+
+const reportTextSchema = (emptyMessage: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, emptyMessage)
+    .min(
+      REPORT_TEXT_MIN_LENGTH,
+      `Unesite bar ${REPORT_TEXT_MIN_LENGTH} karaktera.`,
+    )
+    .max(
+      REPORT_TEXT_MAX_LENGTH,
+      `Unesite najviše ${REPORT_TEXT_MAX_LENGTH} karaktera.`,
+    );
+
+/** Prijava nepravilnosti na računu (REGULAR). */
+export const receiptReportSchema = z.object({
+  request: reportTextSchema("Opišite nepravilnost na računu."),
+});
+
+/** Odgovor administratora na prijavu. */
+export const reportResponseSchema = z.object({
+  response: reportTextSchema("Unesite odgovor na prijavu."),
+});

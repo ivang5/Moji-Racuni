@@ -273,6 +273,27 @@ def test_create_report_without_request_returns_400(regular_client, regular_user)
     assert response.json()["fieldErrors"] == {"request": ["Polje je obavezno."]}
 
 
+@pytest.mark.parametrize(("length", "status_code"), [(1000, 201), (1001, 400)])
+def test_create_report_request_max_length(regular_client, regular_user, length, status_code):
+    receipt = ReceiptFactory(user=regular_user)
+
+    response = regular_client.post("/api/reports/", {"receipt": receipt.id, "request": "a" * length}, format="json")
+
+    assert response.status_code == status_code
+    if status_code == 400:
+        assert response.json()["fieldErrors"] == {"request": ["Najviše 1000 znakova."]}
+
+
+@pytest.mark.parametrize("request_text", ["", "   "], ids=["prazno", "razmaci"])
+def test_create_report_with_blank_request_returns_400(regular_client, regular_user, request_text):
+    receipt = ReceiptFactory(user=regular_user)
+
+    response = regular_client.post("/api/reports/", {"receipt": receipt.id, "request": request_text}, format="json")
+
+    assert response.status_code == 400
+    assert response.json()["fieldErrors"] == {"request": ["Polje ne sme biti prazno."]}
+
+
 def test_create_report_by_admin_returns_403(admin_api_client, regular_user):
     receipt = ReceiptFactory(user=regular_user)
 
@@ -359,6 +380,15 @@ def test_update_report_without_response_returns_400(admin_api_client, reports, p
 
     assert response.status_code == 400
     assert list(response.json()["fieldErrors"]) == ["response"]
+
+
+@pytest.mark.parametrize(("length", "status_code"), [(1000, 200), (1001, 400)])
+def test_update_report_response_max_length(admin_api_client, reports, length, status_code):
+    response = admin_api_client.put(f"/api/reports/{reports[0].id}/", {"response": "a" * length}, format="json")
+
+    assert response.status_code == status_code
+    if status_code == 400:
+        assert response.json()["fieldErrors"] == {"response": ["Najviše 1000 znakova."]}
 
 
 def test_update_unknown_report_returns_404(admin_api_client):

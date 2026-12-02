@@ -43,7 +43,6 @@ export type PasswordChangeInput = Schemas["PasswordChangeRequest"];
 export type ReceiptListRow = Schemas["ReceiptList"];
 /** Račun sa stavkama, prodajnim mestom i preduzećem (detalj, poslednji račun, odgovor uvoza). */
 export type ReceiptDetail = Schemas["ReceiptDetail"];
-export type Item = Schemas["Item"];
 
 // --- Preduzeća ---
 
