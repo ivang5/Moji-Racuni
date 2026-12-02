@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +23,7 @@ type ConfirmDialogProps = {
   destructive?: boolean;
   pending?: boolean;
   onConfirm: () => void;
+  finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
 };
 
 const ConfirmDialog = ({
@@ -36,6 +37,7 @@ const ConfirmDialog = ({
   destructive = false,
   pending = false,
   onConfirm,
+  finalFocus,
 }: ConfirmDialogProps) => (
   <AlertDialog
     open={open}
@@ -48,7 +50,7 @@ const ConfirmDialog = ({
     }}
   >
     {trigger && <AlertDialogTrigger render={trigger} />}
-    <AlertDialogContent>
+    <AlertDialogContent finalFocus={finalFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         {description && (

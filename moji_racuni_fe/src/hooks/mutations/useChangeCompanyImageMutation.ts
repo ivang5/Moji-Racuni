@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { changeCompanyImage } from "../../services/companyService";
-import { companyKeys } from "../../services/queryKeys";
+import { companyKeys, receiptKeys } from "../../services/queryKeys";
+import type { CompanyDetail } from "../../types/api";
 
 // Greške (npr. nedozvoljen format ili veličina slike) su u ApiError.fieldErrors.img
 const useChangeCompanyImageMutation = () => {
@@ -9,9 +10,12 @@ const useChangeCompanyImageMutation = () => {
   return useMutation({
     mutationFn: ({ tin, image }: { tin: number; image: File }) =>
       changeCompanyImage(tin, image),
-    onSuccess: (_, { tin }) => {
+    onSuccess: (company: CompanyDetail) => {
+      queryClient.setQueryData(companyKeys.detail(company.tin), company);
       queryClient.invalidateQueries({ queryKey: companyKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: companyKeys.detail(tin) });
+      // Logo se prikazuje i u detaljima računa
+      queryClient.invalidateQueries({ queryKey: receiptKeys.details() });
+      queryClient.invalidateQueries({ queryKey: receiptKeys.last() });
     },
   });
 };

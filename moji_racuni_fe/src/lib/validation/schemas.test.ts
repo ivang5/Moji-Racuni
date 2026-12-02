@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
+  COMPANY_IMAGE_MAX_SIZE,
+  companyImageSchema,
+  companyTypeSchema,
   emailSchema,
   loginSchema,
   passwordChangeSchema,
@@ -247,6 +250,68 @@ describe("receiptReportSchema i reportResponseSchema", () => {
     });
     expect(
       reportResponseSchema.safeParse({ response: "Hvala na prijavi." }).success,
+    ).toBe(true);
+  });
+});
+
+describe("companyTypeSchema", () => {
+  it.each([
+    [{ name: "", description: "" }, { name: "Unesite naziv tipa." }],
+    [{ name: "   ", description: "" }, { name: "Unesite naziv tipa." }],
+    [
+      { name: "a".repeat(151), description: "" },
+      { name: "Unesite najviše 150 karaktera." },
+    ],
+    [
+      { name: "Market", description: "a".repeat(301) },
+      { description: "Unesite najviše 300 karaktera." },
+    ],
+  ])("%j -> %j", (value, errors) => {
+    expect(errorsOf(companyTypeSchema, value)).toEqual(errors);
+  });
+
+  it("opis je opcion; granice su 150 i 300 karaktera, razmaci se skraćuju", () => {
+    expect(
+      companyTypeSchema.parse({ name: "  Market ", description: "   " }),
+    ).toEqual({ name: "Market", description: "" });
+    expect(
+      companyTypeSchema.safeParse({
+        name: "a".repeat(150),
+        // Razmaci na krajevima se ne računaju u dužinu
+        description: ` ${"b".repeat(300)} `,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("companyImageSchema", () => {
+  const file = (type: string, size = 1024, name = "logo") =>
+    new File([new Uint8Array(size)], name, { type });
+
+  it.each(["image/jpeg", "image/png", "image/webp"])("prihvata %s", (type) => {
+    expect(companyImageSchema.safeParse({ image: file(type) }).success).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    [file("image/gif"), "Dozvoljeni formati slike su JPG, PNG i WEBP."],
+    [file("image/svg+xml"), "Dozvoljeni formati slike su JPG, PNG i WEBP."],
+    [file("", 10, "logo.jpg"), "Dozvoljeni formati slike su JPG, PNG i WEBP."],
+    [
+      file("image/png", COMPANY_IMAGE_MAX_SIZE + 1),
+      "Slika može imati najviše 2 MB.",
+    ],
+    [undefined, "Izaberite sliku."],
+  ])("odbija %o: %s", (image, message) => {
+    expect(errorsOf(companyImageSchema, { image })).toEqual({ image: message });
+  });
+
+  it("prihvata sliku od tačno 2 MB", () => {
+    expect(
+      companyImageSchema.safeParse({
+        image: file("image/jpeg", COMPANY_IMAGE_MAX_SIZE),
+      }).success,
     ).toBe(true);
   });
 });

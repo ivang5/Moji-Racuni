@@ -549,19 +549,21 @@ export interface components {
       readonly priceSum: number;
       unitCount: number;
     };
-    /** @description Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. */
+    /** @description Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. Opis je opcion (izostavljen = prazan). */
     CompanyType: {
       readonly id: number;
       name: string;
+      /** @default  */
       description: string;
     };
     /** @description Dodela tipa preduzeću: id sopstvenog tipa ili null (uklanja tip). */
     CompanyTypeAssignRequest: {
       type: number | null;
     };
-    /** @description Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. */
+    /** @description Lični tip preduzeća; vlasnik je uvek prijavljeni korisnik. Opis je opcion (izostavljen = prazan). */
     CompanyTypeRequest: {
       name: string;
+      /** @default  */
       description: string;
     };
     CompanyTypeStat: {

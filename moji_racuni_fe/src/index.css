@@ -1,6 +1,6 @@
 /*
  * Redosled kaskadnih slojeva. Stari SCSS (src/scss/bundle.scss, zajedno sa CSS-om
- * react-datepicker-a) i CSS react-dropdown-a (uvozi se ispod) su u sloju "legacy":
+ * react-datepicker-a) je u sloju "legacy":
  * iznad Tailwind preflight-a (base) i ispod utility klasa, pa Tailwind klase imaju
  * prednost nad starim stilovima. Kako stari ekrani (koren sa atributom data-legacy)
  * zadržavaju izgled bez preflight-a, objašnjeno je u src/scss/_legacy-scope.scss.
@@ -30,9 +30,6 @@
 @import "@fontsource/source-sans-pro/600-italic.css";
 @import "@fontsource/source-sans-pro/700.css";
 @import "@fontsource/source-sans-pro/700-italic.css";
-
-/* package.json paketa izvozi samo "./style.css", pa ga Sass ne može da uveze bez ekstenzije */
-@import "react-dropdown/style.css" layer(legacy);
 
 /*
  * Tamna tema ne postoji. Bez ove varijante bi `dark:` klase shadcn komponenti

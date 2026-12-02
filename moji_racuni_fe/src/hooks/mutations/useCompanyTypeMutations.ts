@@ -6,7 +6,7 @@ import {
   updateCompanyType,
 } from "../../services/companyService";
 import { companyKeys, statsKeys } from "../../services/queryKeys";
-import type { CompanyTypeInput } from "../../types/api";
+import type { CompanyDetail, CompanyTypeInput } from "../../types/api";
 
 // Tipovi utiču na listu i detalje preduzeća (tip, sortiranje po tipu) i na statistiku po tipovima
 const useInvalidateCompanyTypes = () => {
@@ -33,6 +33,7 @@ export const useUpdateCompanyTypeMutation = () => {
   });
 };
 
+/** Brisanje tipa ga uklanja i sa svih preduzeća kojima je dodeljen. */
 export const useDeleteCompanyTypeMutation = () => {
   const invalidate = useInvalidateCompanyTypes();
   return useMutation({ mutationFn: deleteCompanyType, onSuccess: invalidate });
@@ -40,10 +41,16 @@ export const useDeleteCompanyTypeMutation = () => {
 
 /** Dodela tipa preduzeću; null uklanja korisnikov tip. */
 export const useSetCompanyTypeMutation = () => {
-  const invalidate = useInvalidateCompanyTypes();
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: ({ tin, type }: { tin: number; type: number | null }) =>
       setCompanyType(tin, type),
-    onSuccess: invalidate,
+    onSuccess: (company: CompanyDetail) => {
+      // Odgovor je ažuran detalj: izbor tipa se ne vraća na stari dok traje ponovno učitavanje
+      queryClient.setQueryData(companyKeys.detail(company.tin), company);
+      queryClient.invalidateQueries({ queryKey: companyKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: statsKeys.all });
+    },
   });
 };

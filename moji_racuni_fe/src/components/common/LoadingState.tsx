@@ -52,3 +52,28 @@ export const CardGridSkeleton = ({
     ))}
   </div>
 );
+
+type TableSkeletonProps = {
+  rows?: number;
+  className?: string;
+};
+
+export const TableSkeleton = ({ rows = 8, className }: TableSkeletonProps) => (
+  <div
+    role="status"
+    aria-label="Učitavanje..."
+    className={cn("divide-y rounded-xl border bg-card", className)}
+  >
+    {Array.from({ length: rows }, (_, index) => (
+      <div
+        key={index}
+        aria-hidden="true"
+        className="flex items-center gap-4 px-4 py-3"
+      >
+        <Skeleton className="h-4 w-1/3 md:w-1/5" />
+        <Skeleton className="hidden h-4 w-1/4 md:block" />
+        <Skeleton className="ml-auto h-5 w-9 rounded-full" />
+      </div>
+    ))}
+  </div>
+);
