@@ -1,14 +1,4 @@
-import React, { useState } from "react";
-import { toast } from "sonner";
-import ReceiptCard from "../components/ReceiptCard";
-import Receipt from "../components/Receipt";
-import Spinner from "../components/Spinner";
-import useModalDismiss from "../hooks/useModalDismiss";
-import useAuthUser from "../hooks/useAuthUser";
-import useReceiptsListQuery from "../hooks/queries/useReceiptsListQuery";
-import useReceiptDetailQuery from "../hooks/queries/useReceiptDetailQuery";
-import useDeleteReceiptMutation from "../hooks/mutations/useDeleteReceiptMutation";
-import useCreateReportMutation from "../hooks/mutations/useCreateReportMutation";
+import { useState } from "react";
 import PageContainer from "@/components/layout/PageContainer";
 import PageHeader from "@/components/layout/PageHeader";
 import type { FilterChip } from "@/components/list/FilterChips";
@@ -16,6 +6,10 @@ import ListResults from "@/components/list/ListResults";
 import ListToolbar from "@/components/list/ListToolbar";
 import PeriodFilter from "@/components/list/PeriodFilter";
 import PriceRangeFilter from "@/components/list/PriceRangeFilter";
+import ReceiptCard from "@/components/receipts/ReceiptCard";
+import ReceiptDialog from "@/components/receipts/ReceiptDialog";
+import useReceiptsListQuery from "@/hooks/queries/useReceiptsListQuery";
+import useAuthUser from "@/hooks/useAuthUser";
 import useListSearchParams from "@/hooks/useListSearchParams";
 import { formatDateRange, fromIsoDates } from "@/lib/dateRanges";
 import {
@@ -25,26 +19,15 @@ import {
 } from "@/lib/lists/receipts";
 import { formatPriceRange } from "@/utils/utils";
 
-type ReportForm = HTMLFormElement & {
-  repmsg: HTMLTextAreaElement;
-};
-
 const Receipts = () => {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedReceiptId, setSelectedReceiptId] = useState<number | null>(
-    null,
-  );
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportValidation, setReportValidation] = useState("");
-  const [deletionOpen, setDeletionOpen] = useState(false);
+  // Id ostaje posle zatvaranja dijaloga (sadržaj se ne menja tokom animacije)
+  const [dialogReceiptId, setDialogReceiptId] = useState<number | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
-  const { userRole, isAdmin } = useAuthUser();
+  const { isAdmin } = useAuthUser();
   const { params, page, setParams, clearFilters, setPage, getPageHref } =
     useListSearchParams(receiptListSchema);
   const receiptsQuery = useReceiptsListQuery(toReceiptApiParams(params, page));
-  const { mutateAsync: deleteReceiptMutation } = useDeleteReceiptMutation();
-  const { mutateAsync: createReportMutation } = useCreateReportMutation();
-  const { data: modalReceipt } = useReceiptDetailQuery(selectedReceiptId);
 
   const chips: FilterChip[] = [];
   if (params.od || params.do) {
@@ -62,67 +45,10 @@ const Receipts = () => {
     });
   }
 
-  const openModal = (receiptId: number) => {
-    setModalOpen(true);
-    setSelectedReceiptId(receiptId);
-    document.body.style.overflowY = "hidden";
+  const openReceipt = (receiptId: number) => {
+    setDialogReceiptId(receiptId);
+    setDialogOpen(true);
   };
-
-  const resetModal = () => {
-    setModalOpen(false);
-    setSelectedReceiptId(null);
-    setReportOpen(false);
-    setDeletionOpen(false);
-    setReportValidation("");
-    document.body.style.overflow = "auto";
-  };
-
-  const sendReport = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget as ReportForm;
-
-    if (form.repmsg.value.trim() === "") {
-      setReportValidation("Polje za opis ne sme biti prazno!");
-      return;
-    } else if (form.repmsg.value.trim().length < 10) {
-      setReportValidation("Opis mora sadržati bar 10 karaktera!");
-      return;
-    }
-
-    if (!modalReceipt) {
-      return;
-    }
-
-    const currentReceipt = modalReceipt;
-
-    // Datum prijave postavlja server
-    const report = {
-      receipt: currentReceipt.id,
-      request: form.repmsg.value.trim(),
-    };
-
-    try {
-      await createReportMutation(report);
-    } catch {
-      toast.error("Prijava nije poslata, pokušajte ponovo.");
-      return;
-    }
-    resetModal();
-    toast.success("Prijava je uspešno poslata.");
-  };
-
-  const deleteReceipt = async (id: number) => {
-    try {
-      await deleteReceiptMutation(id);
-    } catch {
-      toast.error("Račun nije obrisan, pokušajte ponovo.");
-      return;
-    }
-    resetModal();
-    toast.success("Račun je uspešno obrisan.");
-  };
-
-  useModalDismiss(resetModal);
 
   return (
     <>
@@ -131,7 +57,7 @@ const Receipts = () => {
           title="Računi"
           description={
             isAdmin
-              ? "Računi svih korisnika; račun koji je uneo više korisnika prikazuje se jednom."
+              ? "Računi svih korisnika; račun koji je unelo više korisnika prikazuje se jednom."
               : "Svi računi koje ste uneli."
           }
         />
@@ -197,139 +123,23 @@ const Receipts = () => {
           errorTitle="Računi nisu učitani"
         >
           {(receipts) => (
-            <div data-legacy>
-              <div className="receipts__items">
-                {receipts.map((receipt) => (
-                  <ReceiptCard
-                    key={receipt.id}
-                    id={receipt.id}
-                    date={receipt.date}
-                    totalPrice={receipt.totalPrice}
-                    totalVat={receipt.totalVat}
-                    unitName={receipt.unitName}
-                    companyTin={receipt.companyTin}
-                    itemsCount={receipt.itemsCount}
-                    openModal={openModal}
-                  />
-                ))}
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {receipts.map((receipt) => (
+                <ReceiptCard
+                  key={receipt.id}
+                  receipt={receipt}
+                  onOpen={() => openReceipt(receipt.id)}
+                />
+              ))}
             </div>
           )}
         </ListResults>
       </PageContainer>
-      {modalOpen && (
-        <div data-legacy>
-          <div className="modal">
-            {modalReceipt ? (
-              <div className="modal__content">
-                <Receipt receipt={modalReceipt} />
-                {userRole === "REGULAR" && (
-                  <div className="modal__options">
-                    {!reportOpen && !deletionOpen ? (
-                      <>
-                        <button
-                          className="btn btn-primary btn-primary--yellow btn-round"
-                          onClick={() => setReportOpen(true)}
-                        >
-                          Prijavi nepravilnost
-                        </button>
-                        <button
-                          className="btn btn-primary btn-primary--red btn-round"
-                          onClick={() => setDeletionOpen(true)}
-                        >
-                          Obriši račun
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        {reportOpen && (
-                          <div className="report">
-                            <h4 className="report__title">Prijava računa</h4>
-                            <form
-                              className="report__form"
-                              onSubmit={sendReport}
-                            >
-                              <textarea
-                                className="report__form-field"
-                                name="repmsg"
-                                id="repmsg"
-                                placeholder="Ukratko opišite nepravilnost na računu..."
-                              ></textarea>
-                              <span
-                                className={
-                                  reportValidation === ""
-                                    ? "u-d-none"
-                                    : "form__error report__form-error"
-                                }
-                              >
-                                {reportValidation}
-                              </span>
-                              <button
-                                className="btn btn-primary btn-primary--gray btn-round report__form-btn"
-                                type="button"
-                                onClick={() => {
-                                  setReportOpen(false);
-                                  setReportValidation("");
-                                }}
-                              >
-                                Odustani
-                              </button>
-                              <button
-                                className="btn btn-primary btn-primary--yellow btn-round report__form-btn"
-                                type="submit"
-                              >
-                                Prijavi
-                              </button>
-                            </form>
-                          </div>
-                        )}
-                        {deletionOpen && (
-                          <div className="modal__deletion">
-                            <h4 className="modal__deletion-title">
-                              Brisanje računa
-                            </h4>
-                            <p className="modal__deletion-text">
-                              Da li ste sigurni da želite da obrišete račun?
-                            </p>
-                            <div className="modal__deletion-btn-group">
-                              <button
-                                className="btn btn-primary btn-primary--gray btn-round"
-                                onClick={() => setDeletionOpen(false)}
-                              >
-                                Odustani
-                              </button>
-                              <button
-                                className="btn btn-primary btn-primary--red btn-round"
-                                onClick={() => {
-                                  if (modalReceipt) {
-                                    deleteReceipt(modalReceipt.id);
-                                  }
-                                }}
-                              >
-                                Obriši
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="modal-empty">
-                <Spinner />
-              </div>
-            )}
-            <span
-              className="close"
-              onClick={() => {
-                resetModal();
-              }}
-            ></span>
-          </div>
-        </div>
-      )}
+      <ReceiptDialog
+        receiptId={dialogReceiptId}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+      />
     </>
   );
 };

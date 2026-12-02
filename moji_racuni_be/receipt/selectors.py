@@ -18,7 +18,7 @@ def base_receipts(user):
     """
     Računi nad kojima se računaju statistika i pretraga.
 
-    REGULAR: sopstveni računi. ADMIN: računi svih korisnika, a račun koji je uneo više korisnika se
+    REGULAR: sopstveni računi. ADMIN: računi svih korisnika, a račun koji je unelo više korisnika se
     broji jednom (najmanji id). Isti račun se prepoznaje po PFR broju, a kod računa bez PFR broja
     (uneti pre nego što se čuvao) po linku.
     """

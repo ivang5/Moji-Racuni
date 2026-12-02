@@ -103,6 +103,24 @@ const priceFormat = new Intl.NumberFormat("sr-Latn-RS", {
 export const formatPrice = (value: number | string) =>
   priceFormat.format(Number(value));
 
+/** Iznos u dinarima, npr. 1234.5 -> "1.234,50 RSD". */
+export const formatAmount = (value: number | string) =>
+  `${formatPrice(value)} RSD`;
+
+const quantityFormat = new Intl.NumberFormat("sr-Latn-RS", {
+  maximumFractionDigits: 3,
+});
+
+/**
+ * Količina stavke sa jedinicom mere, npr. "2 kom", "0,452 kg". Komadi su ceo broj, a mere (kg, l...)
+ * imaju najviše tri decimale, kao u bazi.
+ */
+export const formatQuantity = (quantity: number, measurementUnit: string) => {
+  const value =
+    measurementUnit === "KOM" ? Math.round(quantity) : Number(quantity);
+  return `${quantityFormat.format(value)} ${measurementUnit.toLowerCase()}`;
+};
+
 const amountFormat = new Intl.NumberFormat("sr-Latn-RS", {
   maximumFractionDigits: 2,
 });

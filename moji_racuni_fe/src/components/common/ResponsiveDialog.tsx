@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { XIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,12 @@ type ResponsiveDialogProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /**
+   * Element koji dobija fokus posle zatvaranja. Podrazumevano je okidač ili element koji je bio
+   * fokusiran pri otvaranju; dijalog otvoren iz drugog dijaloga bez okidača treba da vrati fokus
+   * na dugme koje ga je otvorilo.
+   */
+  finalFocus?: RefObject<HTMLElement | null>;
 };
 
 const ResponsiveDialog = ({
@@ -39,6 +45,7 @@ const ResponsiveDialog = ({
   children,
   footer,
   className,
+  finalFocus,
 }: ResponsiveDialogProps) => {
   const isDesktop = useIsDesktop();
 
@@ -46,8 +53,9 @@ const ResponsiveDialog = ({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
+          finalFocus={finalFocus}
           className={cn(
-            "flex max-h-[calc(100dvh-4rem)] flex-col gap-0 p-0",
+            "flex max-h-[calc(100dvh-4rem)] flex-col gap-0 p-0 transition-[filter] data-nested-dialog-open:brightness-95",
             className,
           )}
         >
@@ -70,7 +78,7 @@ const ResponsiveDialog = ({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
-      <DrawerContent>
+      <DrawerContent finalFocus={finalFocus}>
         <DrawerHeader className="relative px-12 pb-4">
           <DrawerClose
             render={

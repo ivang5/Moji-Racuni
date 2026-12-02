@@ -1794,6 +1794,7 @@ components:
         request:
           type: string
           minLength: 1
+          maxLength: 1000
       required:
       - receipt
       - request
@@ -1804,6 +1805,7 @@ components:
         response:
           type: string
           minLength: 1
+          maxLength: 1000
         closed:
           type: boolean
       required:

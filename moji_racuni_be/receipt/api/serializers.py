@@ -87,6 +87,10 @@ class ReportSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+#* Najveća dužina teksta prijave i odgovora (isto ograničenje ima i forma na FE-u)
+REPORT_TEXT_MAX_LENGTH = 1000
+
+
 class ReportCreateSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
     """
     Nova prijava (REGULAR): klijent zadaje samo račun i tekst prijave; račun mora biti njegov.
@@ -94,6 +98,7 @@ class ReportCreateSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
     """
 
     receipt = serializers.PrimaryKeyRelatedField(queryset=Receipt.objects.none())
+    request = serializers.CharField(max_length=REPORT_TEXT_MAX_LENGTH)
 
     class Meta:
         model = Report
@@ -109,7 +114,7 @@ class ReportCreateSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
 class ReportResponseSerializer(SerbianMessagesMixin, serializers.ModelSerializer):
     """Odgovor administratora na prijavu."""
 
-    response = serializers.CharField()
+    response = serializers.CharField(max_length=REPORT_TEXT_MAX_LENGTH)
 
     class Meta:
         model = Report
