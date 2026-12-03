@@ -4,13 +4,7 @@
 @layer legacy {
   @import "vars";
   @import "legacy-scope";
-  // CSS biblioteke se uvozi bez ekstenzije, da ga Sass ugradi u sloj (sa ekstenzijom bi ostao CSS @import)
-  @import "react-datepicker/dist/react-datepicker";
   @import "reset";
   @import "utils";
   @import "base";
-  @import "components/btn";
-  @import "components/spinner";
-  @import "components/datepicker-custom";
-  @import "components/statistics";
 }

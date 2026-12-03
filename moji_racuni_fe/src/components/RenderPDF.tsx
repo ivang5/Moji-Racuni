@@ -5,16 +5,14 @@ import type { PdfWorkerRequest } from "../workers/WorkerPDF";
 export const RenderPDF = ({
   statPlots,
   baseStats,
-  fromDate,
-  toDate,
+  period,
   showCompanyTypes,
 }: PdfWorkerRequest) =>
   pdf(
     <Review
       statPlots={statPlots}
       baseStats={baseStats}
-      fromDate={fromDate}
-      toDate={toDate}
+      period={period}
       showCompanyTypes={showCompanyTypes}
     />,
   ).toBlob();

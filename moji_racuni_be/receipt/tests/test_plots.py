@@ -105,6 +105,23 @@ def test_format_chart_val(number, expected):
     assert plots.format_chart_val(number) == expected
 
 
+@pytest.mark.parametrize(
+    "number, expected",
+    [
+        (0, "0"),
+        (500, "500"),
+        (1000, "1k"),
+        (2500, "2,5k"),
+        (3500, "3,5k"),
+        (4000, "4k"),
+        (15000, "15k"),
+        (2_500_000, "2,5M"),
+    ],
+)
+def test_short_number_axis_labels_do_not_repeat(number, expected):
+    assert plots.short_number(number) == expected
+
+
 def test_item_labels_are_shortened():
     labels, values = plots.items_data([{"name": "a" * 30, "price": 1}, {"name": "b" * 31, "price": 2}])
 

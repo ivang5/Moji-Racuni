@@ -1,641 +1,237 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
-import DatePicker from "react-datepicker";
+import { useMemo, type ReactNode } from "react";
+import { Link } from "react-router";
+import { ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
+import DateRangePicker from "@/components/common/DateRangePicker";
+import EmptyState from "@/components/common/EmptyState";
+import PageContainer from "@/components/layout/PageContainer";
+import PageHeader from "@/components/layout/PageHeader";
+import CompaniesSection from "@/components/statistics/CompaniesSection";
+import ItemsSection from "@/components/statistics/ItemsSection";
+import PdfDownloadButton from "@/components/statistics/PdfDownloadButton";
 import {
-  dateBEFormatter,
-  formatPrice,
-  getTenYearsAgo,
-  getTomorrow,
-  toPieChartData,
-  toTimeSeriesChartData,
-} from "../utils/utils";
-import Chart from "../components/Chart";
-import Spinner from "../components/Spinner";
-import InfoIcon from "../icons/info-icon.png";
-import { downloadBlob } from "../utils/downloadBlob";
-import { getStatPlots } from "../services/statsService";
-import { statsKeys } from "../services/queryKeys";
-import type { PdfWorkerRequest, PdfWorkerResponse } from "../workers/WorkerPDF";
-import useStatsSummaryQuery from "../hooks/queries/useStatsSummaryQuery";
-import useStatisticsTimeSeriesQuery from "../hooks/queries/useStatisticsTimeSeriesQuery";
+  SummaryCards,
+  SummaryCardsSkeleton,
+} from "@/components/statistics/SummaryCards";
+import TimeSeriesSection from "@/components/statistics/TimeSeriesSection";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import useStatsSummaryQuery from "@/hooks/queries/useStatsSummaryQuery";
+import useAuthUser from "@/hooks/useAuthUser";
+import useListSearchParams from "@/hooks/useListSearchParams";
 import {
-  useStatisticsMostValuableItemsQuery,
-  useStatisticsTopCompaniesQuery,
-  useStatisticsTopCompanyTypesQuery,
-} from "../hooks/queries/useStatisticsTopQueries";
-import useAuthUser from "../hooks/useAuthUser";
+  formatDateRange,
+  fromIsoDates,
+  toApiDateRange,
+  toIsoDates,
+} from "@/lib/dateRanges";
+import {
+  STATISTICS_TABS,
+  statisticsSchema,
+  type StatisticsTab,
+} from "@/lib/statisticsParams";
+import type { StatsSummary } from "@/types/api";
 
-const Statistics = () => {
-  const [showSpendings, setShowSpendings] = useState(true);
-  const [showReceipts, setShowReceipts] = useState(false);
-  const [showCompanies, setShowCompanies] = useState(false);
-  const [showItems, setShowItems] = useState(false);
-  const [fromDate, setFromDate] = useState(getTenYearsAgo());
-  const [toDate, setToDate] = useState(getTomorrow());
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [pdfGenerating, setPdfGenerating] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
-  const lastPdfRef = useRef<{ key: string; blob: Blob } | null>(null);
-  const queryClient = useQueryClient();
-  const fromDateStr = dateBEFormatter(fromDate);
-  const toDateStr = dateBEFormatter(toDate);
+// Panel taba počinje karticama (nisu fokusabilne), pa sam panel dobija vidljiv fokus
+const PANEL_CLASS =
+  "flex flex-col gap-6 rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid";
 
-  const dateParams = useMemo(
-    () => ({ dateFrom: fromDateStr, dateTo: toDateStr }),
-    [fromDateStr, toDateStr],
-  );
+const PERIOD_LABEL_ID = "statistika-period-oznaka";
+const PERIOD_PICKER_ID = "statistika-period";
 
-  const baseStatsQuery = useStatsSummaryQuery(dateParams);
-  // Broj računa i potrošnja dolaze u istom odgovoru (jedan zahtev po jedinici vremena)
-  const byHourQuery = useStatisticsTimeSeriesQuery("hours", dateParams);
-  const byWeekdayQuery = useStatisticsTimeSeriesQuery("weekdays", dateParams);
-  const byMonthQuery = useStatisticsTimeSeriesQuery("months", dateParams);
-  const mostSpentCompaniesQuery = useStatisticsTopCompaniesQuery(
-    "spent",
-    dateParams,
-  );
-  const mostVisitedCompaniesQuery = useStatisticsTopCompaniesQuery(
-    "visits",
-    dateParams,
-  );
-  // Tipovi preduzeća su lični (ADMIN ih nema), pa se ADMIN-u ta sekcija ne prikazuje ni u PDF-u
-  const { isAdmin } = useAuthUser();
-  const mostSpentTypesQuery = useStatisticsTopCompanyTypesQuery(
-    "spent",
-    dateParams,
-    !isAdmin,
-  );
-  const mostVisitedTypesQuery = useStatisticsTopCompanyTypesQuery(
-    "visits",
-    dateParams,
-    !isAdmin,
-  );
-  const mostValuableItemsQuery =
-    useStatisticsMostValuableItemsQuery(dateParams);
+const StatisticsSkeleton = () => (
+  <div
+    role="status"
+    aria-label="Učitavanje statistike..."
+    className="flex flex-col gap-6"
+  >
+    <Skeleton className="h-9 w-full max-w-md" />
+    <SummaryCardsSkeleton />
+    <div className="grid gap-4 lg:grid-cols-5">
+      <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+      <Skeleton className="h-80 rounded-xl lg:col-span-3" />
+    </div>
+  </div>
+);
 
-  const baseStats = baseStatsQuery.data;
-  const totalSpent = baseStats?.totalSpent ?? 0;
-  const receiptsCount = baseStats?.receiptsCount ?? 0;
+type TabsProps = {
+  tab: StatisticsTab;
+  onTabChange: (tab: StatisticsTab) => void;
+  summary: StatsSummary;
+  range: ReturnType<typeof toApiDateRange>;
+  stale: boolean;
+  isAdmin: boolean;
+};
 
-  const byHour = byHourQuery.data ?? [];
-  const byWeekday = byWeekdayQuery.data ?? [];
-  const byMonth = byMonthQuery.data ?? [];
-  const receiptsByHour = toTimeSeriesChartData(byHour, "hours", "count");
-  const receiptsByWeekday = toTimeSeriesChartData(
-    byWeekday,
-    "weekdays",
-    "count",
+const StatisticsTabs = ({
+  tab,
+  onTabChange,
+  summary,
+  range,
+  stale,
+  isAdmin,
+}: TabsProps) => {
+  const summaryCards = (value: StatisticsTab) => (
+    <SummaryCards
+      tab={value}
+      summary={summary}
+      className={stale ? "opacity-60 transition-opacity" : "transition-opacity"}
+    />
   );
-  const receiptsByMonth = toTimeSeriesChartData(byMonth, "months", "count");
-  const spentByHour = toTimeSeriesChartData(byHour, "hours", "spent");
-  const spentByWeekday = toTimeSeriesChartData(byWeekday, "weekdays", "spent");
-  const spentByMonth = toTimeSeriesChartData(byMonth, "months", "spent");
-  const mostSpentCompanies = toPieChartData(
-    mostSpentCompaniesQuery.data ?? [],
-    (row) => row.companyName,
-    (row) => row.priceSum,
-    totalSpent,
-  );
-  const mostVisitedCompanies = toPieChartData(
-    mostVisitedCompaniesQuery.data ?? [],
-    (row) => row.companyName,
-    (row) => row.receiptCount,
-    receiptsCount,
-  );
-  const mostSpentTypes = toPieChartData(
-    mostSpentTypesQuery.data ?? [],
-    (row) => row.companyType,
-    (row) => row.priceSum,
-    totalSpent,
-  );
-  const mostVisitedTypes = toPieChartData(
-    mostVisitedTypesQuery.data ?? [],
-    (row) => row.companyType,
-    (row) => row.receiptCount,
-    receiptsCount,
-  );
-  const mostValuableItems = (mostValuableItemsQuery.data ?? []).map((item) => ({
-    name: item.name,
-    price: item.price,
-  }));
-
-  // PDF sadrži sekciju tipova samo ako korisnik ima tipove sa računima u periodu
-  const pdfReady =
-    baseStatsQuery.isSuccess && (isAdmin || !mostSpentTypesQuery.isPending);
-
-  // Worker se pravi pri prvom preuzimanju i gasi pri napuštanju stranice
-  useEffect(
-    () => () => {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-    },
-    [],
-  );
-
-  const renderPdf = (payload: PdfWorkerRequest) =>
-    new Promise<Blob>((resolve, reject) => {
-      workerRef.current ??= new Worker(
-        new URL("../workers/WorkerPDF.ts", import.meta.url),
-        { type: "module" },
-      );
-      const worker = workerRef.current;
-      worker.onmessage = (e: MessageEvent<PdfWorkerResponse>) => {
-        if (e.data.ok) {
-          resolve(e.data.blob);
-        } else {
-          reject(new Error(e.data.error));
-        }
-      };
-      worker.onerror = () => reject(new Error("PDF worker failed."));
-      worker.postMessage(payload);
-    });
-
-  // PDF se pravi tek na zahtev; isti period i isti podaci daju već napravljen PDF
-  const downloadPdf = async () => {
-    if (!baseStats) {
-      return;
-    }
-
-    setPdfGenerating(true);
-    try {
-      const statPlots = await queryClient.fetchQuery({
-        queryKey: statsKeys.plots(dateParams),
-        queryFn: () => getStatPlots(dateParams),
-      });
-      const key = [
-        fromDateStr,
-        toDateStr,
-        baseStatsQuery.dataUpdatedAt,
-        mostSpentTypesQuery.dataUpdatedAt,
-        queryClient.getQueryState(statsKeys.plots(dateParams))?.dataUpdatedAt,
-      ].join("|");
-
-      let blob =
-        lastPdfRef.current?.key === key ? lastPdfRef.current.blob : null;
-      if (!blob) {
-        blob = await renderPdf({
-          statPlots,
-          baseStats,
-          fromDate,
-          toDate,
-          showCompanyTypes: mostSpentTypes.length > 0,
-        });
-        lastPdfRef.current = { key, blob };
-      }
-      downloadBlob(blob, "Statistika.pdf");
-    } catch {
-      toast.error("PDF nije napravljen, pokušajte ponovo.");
-    } finally {
-      setPdfGenerating(false);
-    }
-  };
 
   return (
-    <div className="l-container" data-legacy>
-      <div className="statistics">
-        <h1 className="u-pt-1 u-pb-3">Pregled statistike</h1>
-        <div className="statistics__search u-mb-1">
-          <div
-            className={
-              searchOpen
-                ? "statistics__search-wrapper statistics__search-wrapper--open"
-                : "statistics__search-wrapper"
-            }
-          >
-            <h2
-              className="statistics__search-title u-pb-2"
-              onClick={() => setSearchOpen(!searchOpen)}
-            >
-              Opcije <i className="arrow arrow--down"></i>
-            </h2>
-            <div className="statistics__search-fields">
-              <div className="statistics__search-fields-wrapper">
-                <div className="statistics__search-date-wrapper">
-                  <span className="statistics__search-lbl">Datum od</span>
-                  <DatePicker
-                    selected={fromDate}
-                    onChange={(date: Date | null) => {
-                      if (date) {
-                        setFromDate(date);
-                      }
-                    }}
-                    selectsStart
-                    startDate={fromDate}
-                    endDate={toDate}
-                    dateFormat="d/MM/yyyy"
-                    popperPlacement="bottom-start"
-                  />
-                </div>
-                <div className="statistics__search-date-wrapper">
-                  <span className="statistics__search-lbl">Datum do</span>
-                  <DatePicker
-                    selected={toDate}
-                    onChange={(date: Date | null) => {
-                      if (date) {
-                        setToDate(date);
-                      }
-                    }}
-                    selectsEnd
-                    startDate={fromDate}
-                    endDate={toDate}
-                    minDate={fromDate}
-                    dateFormat="d/MM/yyyy"
-                    popperPlacement="bottom-start"
-                  />
-                </div>
-                <ul className="statistics__search-checkbox-wrapper">
-                  <li className="statistics__search-checkbox">
-                    <input
-                      className="flip"
-                      type="checkbox"
-                      id="check1"
-                      checked={showSpendings}
-                      onChange={() => {
-                        setShowSpendings(true);
-                        setShowReceipts(false);
-                        setShowCompanies(false);
-                        setShowItems(false);
-                      }}
-                    />
-                    <label htmlFor="check1">
-                      <span></span>Potrošnja
-                    </label>
-                  </li>
-                  <li className="statistics__search-checkbox">
-                    <input
-                      className="flip"
-                      type="checkbox"
-                      id="check2"
-                      checked={showReceipts}
-                      onChange={() => {
-                        setShowReceipts(true);
-                        setShowSpendings(false);
-                        setShowCompanies(false);
-                        setShowItems(false);
-                      }}
-                    />
-                    <label htmlFor="check2">
-                      <span></span>Računi
-                    </label>
-                  </li>
-                  <li className="statistics__search-checkbox">
-                    <input
-                      className="flip"
-                      type="checkbox"
-                      id="check3"
-                      checked={showCompanies}
-                      onChange={() => {
-                        setShowCompanies(true);
-                        setShowSpendings(false);
-                        setShowReceipts(false);
-                        setShowItems(false);
-                      }}
-                    />
-                    <label htmlFor="check3">
-                      <span></span>Preduzeća
-                    </label>
-                  </li>
-                  <li className="statistics__search-checkbox">
-                    <input
-                      className="flip"
-                      type="checkbox"
-                      id="check4"
-                      checked={showItems}
-                      onChange={() => {
-                        setShowItems(true);
-                        setShowSpendings(false);
-                        setShowReceipts(false);
-                        setShowCompanies(false);
-                      }}
-                    />
-                    <label htmlFor="check4">
-                      <span></span>Stavke
-                    </label>
-                  </li>
-                </ul>
-              </div>
-              {baseStats?.receiptsCount !== 0 && (
-                <div className="statistics__btn-wrapper">
-                  {!pdfReady || pdfGenerating ? (
-                    <div className="btn btn-primary btn-round btn-spinner">
-                      <Spinner small />
-                    </div>
-                  ) : (
-                    <div className="statistics__pdf-btn">
-                      <button
-                        className="btn btn-primary btn-round"
-                        type="button"
-                        onClick={downloadPdf}
-                      >
-                        Preuzmi PDF
-                      </button>
-                      <div className="statistics__pdf-info">
-                        <img
-                          className="statistics__pdf-info-icon"
-                          src={InfoIcon}
-                          alt="info"
-                        />
-                        <div className="statistics__pdf-info-body">
-                          <ul className="statistics__pdf-info-list">
-                            <li>
-                              PDF datoteka sadrži uvid u statistiku o potrošnji,
-                              računima, preduzećima i stavkama.
-                            </li>
-                            <br />
-                            <li>
-                              Statistika sadržana u PDF datoteci je samo za
-                              odabrani datumski opseg.
-                            </li>
-                          </ul>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+    <Tabs
+      value={tab}
+      onValueChange={(value) => onTabChange(value as StatisticsTab)}
+      className="gap-4"
+    >
+      <TabsList className="w-full sm:w-fit">
+        {STATISTICS_TABS.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value} className="px-3">
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="potrosnja" className={PANEL_CLASS}>
+        {summaryCards("potrosnja")}
+        <TimeSeriesSection value="spent" range={range} />
+      </TabsContent>
+      <TabsContent value="racuni" className={PANEL_CLASS}>
+        {summaryCards("racuni")}
+        <TimeSeriesSection value="count" range={range} />
+      </TabsContent>
+      <TabsContent value="preduzeca" className={PANEL_CLASS}>
+        {summaryCards("preduzeca")}
+        <CompaniesSection
+          range={range}
+          summary={summary}
+          showCompanyTypes={!isAdmin}
+        />
+      </TabsContent>
+      <TabsContent value="proizvodi" className={PANEL_CLASS}>
+        {summaryCards("proizvodi")}
+        <ItemsSection range={range} />
+      </TabsContent>
+    </Tabs>
+  );
+};
+
+const Statistics = () => {
+  const { isAdmin } = useAuthUser();
+  const { params, setParams } = useListSearchParams(statisticsSchema);
+  const period = useMemo(
+    () => fromIsoDates(params.od, params.do),
+    [params.od, params.do],
+  );
+  const range = useMemo(() => toApiDateRange(period), [period]);
+  const hasPeriod = params.od !== undefined || params.do !== undefined;
+  const summaryQuery = useStatsSummaryQuery(range, { keepPrevious: true });
+  const summary = summaryQuery.data;
+
+  const setPeriod = (from?: string, to?: string) =>
+    setParams({ od: from, do: to });
+
+  let content: ReactNode;
+  if (!summary && summaryQuery.isError) {
+    content = (
+      <EmptyState
+        icon={<TriangleAlertIcon />}
+        title="Statistika nije učitana"
+        description="Proverite vezu i pokušajte ponovo."
+        action={
+          <Button variant="outline" onClick={() => void summaryQuery.refetch()}>
+            Pokušaj ponovo
+          </Button>
+        }
+      />
+    );
+  } else if (!summary) {
+    content = <StatisticsSkeleton />;
+  } else if (summary.receiptsCount === 0 && !summaryQuery.isPlaceholderData) {
+    content = hasPeriod ? (
+      <EmptyState
+        icon={<ReceiptTextIcon />}
+        title="Nema računa u izabranom periodu"
+        description="Izaberite drugi period ili pogledajte statistiku svih računa."
+        action={
+          <Button variant="outline" onClick={() => setPeriod()}>
+            Prikaži sve
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={<ReceiptTextIcon />}
+        title="Još nema računa"
+        description={
+          isAdmin
+            ? "Kada korisnici dodaju račune, ovde će se prikazati statistika."
+            : "Dodajte račun na početnoj strani i ovde će se prikazati statistika."
+        }
+        action={
+          !isAdmin && (
+            <Link to="/" className={buttonVariants({ variant: "outline" })}>
+              Dodaj račun
+            </Link>
+          )
+        }
+      />
+    );
+  } else {
+    content = (
+      <StatisticsTabs
+        tab={params.prikaz}
+        onTabChange={(prikaz) => setParams({ prikaz }, { replace: true })}
+        summary={summary}
+        range={range}
+        stale={summaryQuery.isPlaceholderData}
+        isAdmin={isAdmin}
+      />
+    );
+  }
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Statistika"
+        description={
+          isAdmin
+            ? "Potrošnja svih korisnika po vremenu, preduzećima i proizvodima."
+            : "Vaša potrošnja po vremenu, preduzećima i proizvodima."
+        }
+        actions={
+          <>
+            <div className="flex items-center gap-2">
+              <span
+                id={PERIOD_LABEL_ID}
+                className="text-sm font-medium text-muted-foreground"
+              >
+                Period
+              </span>
+              <DateRangePicker
+                id={PERIOD_PICKER_ID}
+                labelledBy={`${PERIOD_LABEL_ID} ${PERIOD_PICKER_ID}`}
+                value={period}
+                onChange={(value) => {
+                  const dates = toIsoDates(value);
+                  setPeriod(dates.from, dates.to);
+                }}
+                align="end"
+                className="w-auto min-w-36"
+              />
             </div>
-          </div>
-        </div>
-        {showSpendings && (
-          <>
-            {baseStats ? (
-              <div className="statistics__panel">
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Ukupno potrošeno</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.totalSpent
-                      ? formatPrice(baseStats.totalSpent)
-                      : 0}{" "}
-                    RSD
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Potrošeno na PDV</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.totalSpentVat
-                      ? formatPrice(baseStats.totalSpentVat)
-                      : 0}{" "}
-                    RSD
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Najviše potrošeno u jednom danu</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.mostSpentInADay
-                      ? formatPrice(baseStats.mostSpentInADay)
-                      : 0}{" "}
-                    RSD
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="statistics__panel__empty">
-                <Spinner />
-              </div>
-            )}
-            <h2 className="statistics__chart-wrapper-title u-mt-5">
-              Potrošnja
-            </h2>
-            {spentByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper u-mt-5">
-                <Chart
-                  type="bar"
-                  data={spentByWeekday}
-                  keys={["spent"]}
-                  index="dayofweek"
-                  tooltip="Potrošeno: "
-                  title="Po danima"
-                />
-                <Chart
-                  type="bar"
-                  data={spentByMonth}
-                  keys={["spent"]}
-                  index="month"
-                  tooltip="Potrošeno: "
-                  title="Po mesecima"
-                />
-                <Chart
-                  type="bar"
-                  data={spentByHour}
-                  keys={["spent"]}
-                  index="hour"
-                  tooltip="Potrošeno: "
-                  title="Po satima"
-                  desktop={true}
-                />
-              </div>
-            ) : (
-              <p className="statistics__chart-wrapper-text">
-                Nedovoljno podataka da bi se prikazali grafikoni!
-              </p>
-            )}
+            <PdfDownloadButton
+              range={range}
+              period={hasPeriod ? formatDateRange(period, []) : "Svi računi"}
+              summary={summaryQuery.isPlaceholderData ? undefined : summary}
+              summaryUpdatedAt={summaryQuery.dataUpdatedAt}
+              includeCompanyTypes={!isAdmin}
+            />
           </>
-        )}
-        {showReceipts && (
-          <>
-            {baseStats ? (
-              <div className="statistics__panel">
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Ukupan broj računa</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.receiptsCount}
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Najveći račun</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.mostSpentReceipt
-                      ? formatPrice(baseStats.mostSpentReceipt)
-                      : 0}{" "}
-                    RSD
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Prosečna vrednost računa</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.avgSpentReceipt
-                      ? formatPrice(baseStats.avgSpentReceipt)
-                      : 0}{" "}
-                    RSD
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="statistics__panel__empty">
-                <Spinner />
-              </div>
-            )}
-            <h2 className="statistics__chart-wrapper-title u-mt-5">
-              Broj računa
-            </h2>
-            {receiptsByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper u-mt-5">
-                <Chart
-                  type="bar"
-                  data={receiptsByWeekday}
-                  keys={["count"]}
-                  index="dayofweek"
-                  tooltip="Broj računa: "
-                  title="Po danima"
-                />
-                <Chart
-                  type="bar"
-                  data={receiptsByMonth}
-                  keys={["count"]}
-                  index="month"
-                  tooltip="Broj računa: "
-                  title="Po mesecima"
-                />
-                <Chart
-                  type="bar"
-                  data={receiptsByHour}
-                  keys={["count"]}
-                  index="hour"
-                  tooltip="Broj računa: "
-                  title="Po satima"
-                  desktop={true}
-                />
-              </div>
-            ) : (
-              <p className="statistics__chart-wrapper-text">
-                Nedovoljno podataka da bi se prikazali grafikoni!
-              </p>
-            )}
-          </>
-        )}
-        {showCompanies && (
-          <>
-            {baseStats ? (
-              <div className="statistics__panel">
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Najposećenije preduzeće</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.topCompany?.companyName ?? "Nedovoljno podataka"}
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Broj posećenih preduzeća</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.companyCount}
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Broj posećenih prodajnih mesta</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.unitCount}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="statistics__panel__empty">
-                <Spinner />
-              </div>
-            )}
-            <h2 className="statistics__chart-wrapper-title u-mt-5">
-              Preduzeća
-            </h2>
-            {mostSpentCompanies.length !== 0 ? (
-              <div className="statistics__chart-wrapper u-mt-4">
-                <Chart
-                  type="pie"
-                  data={mostSpentCompanies}
-                  tooltip="cena"
-                  title="Najveći troškovi"
-                />
-                <Chart
-                  type="pie"
-                  data={mostVisitedCompanies}
-                  tooltip="broj"
-                  title="Najposećenija"
-                />
-              </div>
-            ) : (
-              <p className="statistics__chart-wrapper-text">
-                Nedovoljno podataka da bi se prikazali grafikoni!
-              </p>
-            )}
-            {!isAdmin && (
-              <>
-                <h2 className="statistics__chart-wrapper-title u-mt-5">
-                  Tipovi preduzeća
-                </h2>
-                {mostSpentTypes.length !== 0 ? (
-                  <div className="statistics__chart-wrapper u-mt-4">
-                    <Chart
-                      type="pie"
-                      data={mostSpentTypes}
-                      tooltip="cena"
-                      title="Najveći troškovi"
-                    />
-                    <Chart
-                      type="pie"
-                      data={mostVisitedTypes}
-                      tooltip="broj"
-                      title="Najposećeniji"
-                    />
-                  </div>
-                ) : (
-                  <p className="statistics__chart-wrapper-text">
-                    Nedovoljno podataka da bi se prikazali grafikoni!
-                  </p>
-                )}
-              </>
-            )}
-          </>
-        )}
-        {showItems && (
-          <>
-            {baseStats ? (
-              <div className="statistics__panel">
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Najskuplja stavka</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.topItem?.name ?? "Nedovoljno podataka"}
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Najviše stavki na jednom računu</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {baseStats.mostItems ? baseStats.mostItems : 0}
-                  </span>
-                </div>
-                <div className="statistics__panel-item">
-                  <h6 className="u-c-gray">Prosečan broj stavki na računu</h6>
-                  <span className="stat-panel__item-val u-fs-3 u-fw-bold">
-                    {Math.round(baseStats.avgItems ?? 0)}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="statistics__panel__empty">
-                <Spinner />
-              </div>
-            )}
-            <h2 className="statistics__chart-wrapper-title u-mt-5">
-              Stavke računa
-            </h2>
-            {receiptsByHour.length !== 0 ? (
-              <div className="statistics__chart-wrapper u-mt-5">
-                <Chart
-                  type="bar"
-                  data={mostValuableItems}
-                  keys={["price"]}
-                  index="name"
-                  tooltip="Cena: "
-                  title="Najskuplje"
-                  customAxis={true}
-                />
-              </div>
-            ) : (
-              <p className="statistics__chart-wrapper-text">
-                Nedovoljno podataka da bi se prikazali grafikoni!
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+        }
+      />
+      {content}
+    </PageContainer>
   );
 };
 

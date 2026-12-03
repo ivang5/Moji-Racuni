@@ -3,8 +3,8 @@ import type { StatPlots, StatsSummary } from "../types/api";
 export type PdfWorkerRequest = {
   statPlots: StatPlots;
   baseStats: StatsSummary;
-  fromDate: Date;
-  toDate: Date;
+  /** Period kako se ispisuje ispod naslova, npr. "01/01/2026 – 31/12/2026". */
+  period: string;
   showCompanyTypes: boolean;
 };
 
