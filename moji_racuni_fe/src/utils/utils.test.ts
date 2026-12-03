@@ -6,6 +6,7 @@ import {
   dateFormatter,
   dateTimeFormatter,
   formatAmount,
+  formatCount,
   formatChartVal,
   formatPrice,
   formatQuantity,
@@ -13,7 +14,6 @@ import {
   getLastMonth,
   getLastYear,
   getPageNumberList,
-  getPercentageChange,
   getTenYearsAgo,
   getThisMonth,
   getThisYear,
@@ -51,6 +51,14 @@ describe("formatAmount", () => {
   });
 });
 
+describe("formatCount", () => {
+  it("razdvaja hiljade tačkom", () => {
+    expect(formatCount(7)).toBe("7");
+    expect(formatCount(1234)).toBe("1.234");
+    expect(formatCount(1250000)).toBe("1.250.000");
+  });
+});
+
 describe("formatQuantity", () => {
   it.each([
     [1, "KOM", "1 kom"],
@@ -62,26 +70,6 @@ describe("formatQuantity", () => {
     [3, "KUT", "3 kut"],
   ])("%s %s -> %s", (quantity, unit, expected) => {
     expect(formatQuantity(quantity, unit)).toBe(expected);
-  });
-});
-
-describe("getPercentageChange", () => {
-  it("vraća procentualnu promenu sa dve decimale", () => {
-    expect(getPercentageChange(100, 150)).toBe("50.00");
-    expect(getPercentageChange(200, 100)).toBe("-50.00");
-    expect(getPercentageChange(3, 1)).toBe("-66.67");
-    expect(getPercentageChange(50, 50)).toBe("0.00");
-  });
-
-  it("vraća null kada nema stare vrednosti ili je ona nula", () => {
-    expect(getPercentageChange(0, 100)).toBeNull();
-    expect(getPercentageChange(null, 100)).toBeNull();
-    expect(getPercentageChange(undefined, 100)).toBeNull();
-  });
-
-  it("vraća null kada nema nove vrednosti", () => {
-    expect(getPercentageChange(100, null)).toBeNull();
-    expect(getPercentageChange(100, undefined)).toBeNull();
   });
 });
 

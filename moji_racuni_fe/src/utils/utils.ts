@@ -81,18 +81,6 @@ export const getTimeSpanRange = (
 
 // --- Brojevi i tekst ---
 
-/** Procentualna promena sa dve decimale (npr. "-12.50") ili null kada stara vrednost nije poznata ili je 0. */
-export const getPercentageChange = (
-  oldNum: number | null | undefined,
-  newNum: number | null | undefined,
-) => {
-  if (!oldNum || newNum === null || newNum === undefined) {
-    return null;
-  }
-
-  return (((newNum - oldNum) / oldNum) * 100).toFixed(2);
-};
-
 const priceFormat = new Intl.NumberFormat("sr-Latn-RS", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -106,6 +94,13 @@ export const formatPrice = (value: number | string) =>
 /** Iznos u dinarima, npr. 1234.5 -> "1.234,50 RSD". */
 export const formatAmount = (value: number | string) =>
   `${formatPrice(value)} RSD`;
+
+const countFormat = new Intl.NumberFormat("sr-Latn-RS", {
+  maximumFractionDigits: 0,
+});
+
+/** Broj sa razdvajanjem hiljada, npr. 1234 -> "1.234". */
+export const formatCount = (value: number) => countFormat.format(value);
 
 const quantityFormat = new Intl.NumberFormat("sr-Latn-RS", {
   maximumFractionDigits: 3,

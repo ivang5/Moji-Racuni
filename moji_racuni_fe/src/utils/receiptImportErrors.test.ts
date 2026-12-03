@@ -5,6 +5,7 @@ import {
   RECEIPT_IMPORT_GENERIC_MESSAGE,
   RECEIPT_IMPORT_THROTTLED_MESSAGE,
   getReceiptImportErrorMessage,
+  isReceiptLinkError,
 } from "@/utils/receiptImportErrors";
 
 describe("getReceiptImportErrorMessage", () => {
@@ -56,5 +57,25 @@ describe("getReceiptImportErrorMessage", () => {
     expect(getReceiptImportErrorMessage(error)).toBe(
       RECEIPT_IMPORT_GENERIC_MESSAGE,
     );
+  });
+});
+
+describe("isReceiptLinkError", () => {
+  it.each([
+    [400, "INVALID_URL", true],
+    [409, "DUPLICATE", true],
+    [422, "UNSUPPORTED_TYPE", true],
+    [422, "NOT_AVAILABLE", false],
+    [422, "PARSE_ERROR", false],
+    [502, "PURS_UNAVAILABLE", false],
+    [429, "THROTTLED", false],
+  ] as const)("HTTP %i sa kodom %s -> %s", (status, code, expected) => {
+    const error = toApiError(status, { code, detail: "poruka sa BE-a" });
+
+    expect(isReceiptLinkError(error)).toBe(expected);
+  });
+
+  it("mrežna greška nije greška linka", () => {
+    expect(isReceiptLinkError(new TypeError("Failed to fetch"))).toBe(false);
   });
 });
