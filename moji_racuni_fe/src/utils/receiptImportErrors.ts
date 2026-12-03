@@ -47,3 +47,13 @@ export const getReceiptImportErrorMessage = (error: unknown): string => {
   }
   return RECEIPT_IMPORT_GENERIC_MESSAGE;
 };
+
+/** Greške koje se tiču samog linka (prikazuju se uz polje); ostale su privremene ili na strani servera. */
+const LINK_ERROR_CODES: ReadonlySet<string> = new Set<ReceiptImportErrorCode>([
+  "INVALID_URL",
+  "DUPLICATE",
+  "UNSUPPORTED_TYPE",
+]);
+
+export const isReceiptLinkError = (error: unknown) =>
+  error instanceof ApiError && LINK_ERROR_CODES.has(error.code);

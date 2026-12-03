@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { FlagIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -17,12 +17,14 @@ type ReceiptDialogProps = {
   receiptId: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  finalFocus?: RefObject<HTMLElement | null>;
 };
 
 const ReceiptDialog = ({
   receiptId,
   open,
   onOpenChange,
+  finalFocus,
 }: ReceiptDialogProps) => {
   const { isRegular } = useAuthUser();
   const [reportOpen, setReportOpen] = useState(false);
@@ -81,6 +83,7 @@ const ReceiptDialog = ({
       onOpenChange={handleOpenChange}
       title={receiptId !== null ? `Račun #${receiptId}` : "Račun"}
       className="sm:max-w-2xl"
+      finalFocus={finalFocus}
       footer={
         isRegular &&
         receipt && (
