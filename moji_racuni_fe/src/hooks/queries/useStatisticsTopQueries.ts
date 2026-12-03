@@ -1,4 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useQuery,
+} from "@tanstack/react-query";
 import {
   getMostValuableItems,
   getTopCompanies,
@@ -7,8 +11,20 @@ import {
 import { statsKeys } from "../../services/queryKeys";
 import type { DateRange, TopOrder } from "../../types/api";
 
-// Grafikoni prikazuju prvih 10
+// Rang liste prikazuju prvih 10
 const LIMIT = 10;
+
+/** Tipovi preduzeća sa najviše potrošnje ili računa (i za PDF, preko `fetchQuery`). */
+export const topCompanyTypesQueryOptions = (
+  order: TopOrder,
+  range: DateRange,
+) =>
+  queryOptions({
+    queryKey: statsKeys.topCompanyTypes(order, range, LIMIT),
+    queryFn: () => getTopCompanyTypes(order, range, LIMIT),
+  });
+
+// Pri promeni perioda liste prikazuju prethodne podatke dok stižu novi
 
 export const useStatisticsTopCompaniesQuery = (
   order: TopOrder,
@@ -17,6 +33,7 @@ export const useStatisticsTopCompaniesQuery = (
   useQuery({
     queryKey: statsKeys.topCompanies(order, range, LIMIT),
     queryFn: () => getTopCompanies(order, range, LIMIT),
+    placeholderData: keepPreviousData,
   });
 
 // Tipovi preduzeća su lični; za ADMIN-a se upit ne šalje (enabled = false)
@@ -26,13 +43,14 @@ export const useStatisticsTopCompanyTypesQuery = (
   enabled: boolean,
 ) =>
   useQuery({
-    queryKey: statsKeys.topCompanyTypes(order, range, LIMIT),
-    queryFn: () => getTopCompanyTypes(order, range, LIMIT),
+    ...topCompanyTypesQueryOptions(order, range),
     enabled,
+    placeholderData: keepPreviousData,
   });
 
 export const useStatisticsMostValuableItemsQuery = (range: DateRange) =>
   useQuery({
     queryKey: statsKeys.mostValuableItems(range, LIMIT),
     queryFn: () => getMostValuableItems(range, LIMIT),
+    placeholderData: keepPreviousData,
   });

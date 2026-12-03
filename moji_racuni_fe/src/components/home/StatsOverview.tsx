@@ -10,10 +10,9 @@ import {
   TrendingUpIcon,
   TriangleAlertIcon,
   WalletIcon,
-  type LucideIcon,
 } from "lucide-react";
-import { cn } from "cn";
 import EmptyState from "@/components/common/EmptyState";
+import { StatCard, StatName, StatValue } from "@/components/common/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -87,53 +86,6 @@ const TrendBadge = ({ change, kind, comparedTo }: TrendBadgeProps) => {
     </Badge>
   );
 };
-
-type StatCardProps = {
-  label: string;
-  icon: LucideIcon;
-  children: ReactNode;
-  className?: string;
-};
-
-const StatCard = ({
-  label,
-  icon: Icon,
-  children,
-  className,
-}: StatCardProps) => (
-  <Card size="sm" className={className}>
-    <CardHeader>
-      <h3 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        <Icon className="size-4" aria-hidden="true" />
-        {label}
-      </h3>
-    </CardHeader>
-    <CardContent className="flex flex-1 flex-col gap-2">{children}</CardContent>
-  </Card>
-);
-
-const StatValue = ({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) => (
-  <p
-    className={cn(
-      "font-heading text-2xl font-semibold tracking-tight tabular-nums",
-      className,
-    )}
-  >
-    {children}
-  </p>
-);
-
-const StatName = ({ children }: { children: ReactNode }) => (
-  <p className="font-heading text-lg leading-snug font-semibold wrap-break-word">
-    {children}
-  </p>
-);
 
 const GRID_CLASS = "grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6";
 const CARD_SPANS = {
@@ -297,10 +249,9 @@ const StatsOverview = ({ noReceipts = false }: StatsOverviewProps) => {
   const hasPrevious = timeSpan !== "all";
   const statsQuery = useStatsSummaryQuery(getTimeSpanRange(timeSpan));
   // Za "Sve" nema prethodnog perioda, pa ni procentualne promene
-  const previousQuery = useStatsSummaryQuery(
-    getTimeSpanRange(timeSpan, true),
-    hasPrevious,
-  );
+  const previousQuery = useStatsSummaryQuery(getTimeSpanRange(timeSpan, true), {
+    enabled: hasPrevious,
+  });
   const stats = statsQuery.data;
   const comparedTo = hasPrevious ? PREVIOUS_PERIOD_LABELS[timeSpan] : null;
 

@@ -24,6 +24,7 @@ type DateRangePickerProps = {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
   id?: string;
+  labelledBy?: string;
   presets?: readonly DateRangePreset[];
   disabled?: boolean;
   align?: "start" | "center" | "end";
@@ -34,6 +35,7 @@ const DateRangePicker = ({
   value,
   onChange,
   id,
+  labelledBy,
   presets = DATE_RANGE_PRESETS,
   disabled,
   align = "start",
@@ -64,6 +66,7 @@ const DateRangePicker = ({
         render={
           <Button
             id={id}
+            aria-labelledby={labelledBy}
             variant="outline"
             className={cn("w-full justify-start font-normal", className)}
           />

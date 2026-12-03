@@ -1,13 +1,8 @@
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
-import type {
-  DateRange,
-  TimeSeriesPoint,
-  TimeSeriesValue,
-  TimeUnit,
-} from "../types/api";
-import type { ChartBarPoint, ChartPiePoint, TimeSpan } from "../types/ui";
+import type { DateRange } from "../types/api";
+import type { TimeSpan } from "../types/ui";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -31,11 +26,6 @@ export const dateTimeFormatter = (date: string) =>
 /** Datum sa API-ja (ISO 8601 sa pomakom), DD/MM/YYYY po vremenu u Srbiji. */
 export const apiDateFormatter = (date: string) =>
   dayjs(date).tz(APP_TIME_ZONE).format("DD/MM/YYYY");
-
-export const getTomorrow = () => dayjs().add(1, "day").toDate();
-
-export const getTenYearsAgo = () =>
-  dayjs().subtract(10, "year").startOf("day").toDate();
 
 const toRange = (from: Date, to: Date): DateRange => ({
   dateFrom: dateBEFormatter(from),
@@ -133,94 +123,6 @@ export const formatPriceRange = (from?: number, to?: number) => {
 
 export const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
-
-const SHORT_SUFFIXES = [
-  { divisor: 1_000_000, suffix: "M" },
-  { divisor: 1_000, suffix: "k" },
-];
-
-/** Skraćena vrednost na osi grafikona: hiljade i milioni bez decimala (25400 -> "25k"). */
-export const formatChartVal = (value: number): string | number => {
-  const rounded = Math.round(value);
-  if (rounded >= 1_000_000_000) {
-    return value;
-  }
-
-  const short = SHORT_SUFFIXES.find(({ divisor }) => rounded >= divisor);
-  return short
-    ? `${Math.floor(rounded / short.divisor)}${short.suffix}`
-    : value;
-};
-
-// --- Podaci za grafikone ---
-
-const WEEKDAYS = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"];
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "Maj",
-  "Jun",
-  "Jul",
-  "Avg",
-  "Sep",
-  "Okt",
-  "Nov",
-  "Dec",
-];
-
-/** Ključ oznake (ose) u podacima grafikona vremenske serije. */
-const TIME_SERIES_INDEX: Record<TimeUnit, string> = {
-  hours: "hour",
-  weekdays: "dayofweek",
-  months: "month",
-};
-
-const timeLabel = (unit: TimeUnit, { bucket }: TimeSeriesPoint) => {
-  if (unit === "hours") {
-    return `${String(bucket).padStart(2, "0")}:00`;
-  }
-  // ISO dan u nedelji (1 = ponedeljak) i mesec (1 = januar)
-  if (unit === "weekdays") {
-    return WEEKDAYS[bucket - 1] ?? "";
-  }
-  return MONTHS[bucket - 1] ?? "";
-};
-
-/** Vremenska serija za bar grafikon, npr. [{ hour: "09:00", count: 2 }]; prazna ako su sve vrednosti 0. */
-export const toTimeSeriesChartData = (
-  points: TimeSeriesPoint[],
-  unit: TimeUnit,
-  value: TimeSeriesValue,
-): ChartBarPoint[] => {
-  if (points.every((point) => !point[value])) {
-    return [];
-  }
-
-  return points.map((point) => ({
-    [TIME_SERIES_INDEX[unit]]: timeLabel(unit, point),
-    [value]: point[value],
-  }));
-};
-
-/**
- * Pie grafikon prvih N uz "Ostalo" (ukupno minus prikazani). Prazan niz kada nema podataka.
- */
-export const toPieChartData = <T>(
-  rows: T[],
-  label: (row: T) => string,
-  value: (row: T) => number,
-  total: number,
-): ChartPiePoint[] => {
-  if (rows.length === 0) {
-    return [];
-  }
-
-  const points = rows.map((row) => ({ id: label(row), value: value(row) }));
-  const shown = points.reduce((sum, point) => sum + point.value, 0);
-  return [...points, { id: "Ostalo", value: total - shown }];
-};
 
 // --- Paginacija ---
 

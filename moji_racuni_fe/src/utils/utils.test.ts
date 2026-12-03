@@ -7,20 +7,15 @@ import {
   dateTimeFormatter,
   formatAmount,
   formatCount,
-  formatChartVal,
   formatPrice,
   formatQuantity,
   getAllTime,
   getLastMonth,
   getLastYear,
   getPageNumberList,
-  getTenYearsAgo,
   getThisMonth,
   getThisYear,
   getTimeSpanRange,
-  getTomorrow,
-  toPieChartData,
-  toTimeSeriesChartData,
   formatPriceRange,
 } from "@/utils/utils";
 
@@ -161,7 +156,6 @@ describe("periodi za statistiku", () => {
       dateFrom: "2025-01-01",
       dateTo: "2026-01-01",
     });
-    expect(dateBEFormatter(getTomorrow())).toBe("2026-11-28");
   });
 
   it("u decembru tekući mesec traje do 1. januara sledeće godine", () => {
@@ -189,7 +183,6 @@ describe("periodi za statistiku", () => {
       dateFrom: "2016-11-01",
       dateTo: "2027-01-01",
     });
-    expect(dateBEFormatter(getTenYearsAgo())).toBe("2016-11-27");
   });
 
   it("getTimeSpanRange vraća tekući ili prethodni period", () => {
@@ -216,17 +209,6 @@ describe("ostali formateri", () => {
     expect(capitalize("čokolada")).toBe("Čokolada");
     expect(capitalize("")).toBe("");
   });
-
-  it("formatChartVal skraćuje hiljade i milione", () => {
-    expect(formatChartVal(950)).toBe(950);
-    expect(formatChartVal(1500)).toBe("1k");
-    expect(formatChartVal(25400)).toBe("25k");
-    expect(formatChartVal(999999)).toBe("999k");
-    expect(formatChartVal(2500000)).toBe("2M");
-    expect(formatChartVal(99_999_999)).toBe("99M");
-    expect(formatChartVal(999.6)).toBe("1k");
-    expect(formatChartVal(1_500_000_000)).toBe(1_500_000_000);
-  });
 });
 
 describe("formatPriceRange", () => {
@@ -235,84 +217,5 @@ describe("formatPriceRange", () => {
     expect(formatPriceRange(500)).toBe("od 500 RSD");
     expect(formatPriceRange(undefined, 1500.5)).toBe("do 1.500,5 RSD");
     expect(formatPriceRange(0, 0)).toBe("0 – 0 RSD");
-  });
-});
-
-describe("podaci za grafikone", () => {
-  it("vremenska serija dobija oznake sati, dana i meseci", () => {
-    expect(
-      toTimeSeriesChartData(
-        [
-          { bucket: 9, count: 2, spent: 10 },
-          { bucket: 0, count: 0, spent: 0 },
-        ],
-        "hours",
-        "count",
-      ),
-    ).toEqual([
-      { hour: "09:00", count: 2 },
-      { hour: "00:00", count: 0 },
-    ]);
-    expect(
-      toTimeSeriesChartData(
-        [
-          { bucket: 1, count: 1, spent: 100 },
-          { bucket: 7, count: 0, spent: 0 },
-        ],
-        "weekdays",
-        "spent",
-      ),
-    ).toEqual([
-      { dayofweek: "Pon", spent: 100 },
-      { dayofweek: "Ned", spent: 0 },
-    ]);
-    expect(
-      toTimeSeriesChartData(
-        [{ bucket: 5, count: 1, spent: 5 }],
-        "months",
-        "count",
-      ),
-    ).toEqual([{ month: "Maj", count: 1 }]);
-  });
-
-  it("vremenska serija bez ijedne vrednosti je prazna", () => {
-    expect(
-      toTimeSeriesChartData(
-        [
-          { bucket: 1, count: 0, spent: 0 },
-          { bucket: 2, count: 0, spent: 0 },
-        ],
-        "hours",
-        "spent",
-      ),
-    ).toEqual([]);
-  });
-
-  it("pie grafikon dodaje Ostalo do ukupne vrednosti", () => {
-    const rows = [
-      { name: "A", sum: 60 },
-      { name: "B", sum: 25 },
-    ];
-
-    expect(
-      toPieChartData(
-        rows,
-        (row) => row.name,
-        (row) => row.sum,
-        100,
-      ),
-    ).toEqual([
-      { id: "A", value: 60 },
-      { id: "B", value: 25 },
-      { id: "Ostalo", value: 15 },
-    ]);
-    expect(
-      toPieChartData(
-        [],
-        () => "",
-        () => 0,
-        100,
-      ),
-    ).toEqual([]);
   });
 });

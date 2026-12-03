@@ -17,10 +17,12 @@ from matplotlib.ticker import FuncFormatter
 
 from receipt import statistics
 
-BAR_COLOR = "#23c363"
-HATCH_COLOR = "#0cb44f"
-GRID_COLOR = "#dddddd"
-PIE_COLORS = ["#8dd3c7", "#bebada", "#fb8072", "#80b1d3", "#fdb462"]
+#* Ista paleta kao grafikoni na FE-u (--chart-1 ... --chart-5): iznosi zeleni, broj računa plav
+AMOUNT_COLOR = "#087f3c"
+COUNT_COLOR = "#257de0"
+GRID_COLOR = "#e5e5e5"
+PIE_COLORS = ["#087f3c", "#257de0", "#f47230", "#6a4ce2", "#ee7fac"]
+PIE_LABEL_PROPS = {"fontsize": 7, "color": "white", "fontweight": "bold"}
 PIE_WEDGE_PROPS = {"linewidth": 2, "edgecolor": "white", "linestyle": "solid", "antialiased": True}
 DPI = 400
 
@@ -74,13 +76,15 @@ def items_data(items):
     return labels, [item["price"] for item in items]
 
 
-def _short_number(x, pos):
-    if abs(x) >= 1e6:
-        return f'{x / 1e6:.0f}M'
-    elif abs(x) >= 1e3:
-        return f'{x / 1e3:.0f}k'
-    else:
-        return f'{x:.0f}'
+def short_number(x, pos=None):
+    """
+    Oznaka na osi: hiljade i milioni sa najviše jednom decimalom (2500 -> "2,5k", 15000 -> "15k"),
+    kao na grafikonima na FE-u. Bez decimale bi se susedne oznake ponavljale (3500 i 4000 -> "4k").
+    """
+    for divisor, suffix in ((1e6, "M"), (1e3, "k")):
+        if abs(x) >= divisor:
+            return f"{x / divisor:.1f}".removesuffix(".0").replace(".", ",") + suffix
+    return f"{x:.0f}"
 
 
 def _to_base64_png(fig):
@@ -96,11 +100,11 @@ def _add_horizontal_grid(fig):
             ax.axhline(tick, color=GRID_COLOR, linestyle="-", linewidth=0.5, zorder=1)
 
 
-def _time_bars_figure(weekdays, months, hours, weekday_values, month_values, hour_values, hatch, hatch_linewidth, short_numbers):
+def _time_bars_figure(weekdays, months, hours, weekday_values, month_values, hour_values, color, short_numbers):
     """Tri bar grafikona: po danima, po mesecima (gore) i po satima (dole)."""
     fig = Figure(figsize=(10, 8))
     gs = GridSpec(2, 5, figure=fig, height_ratios=[3, 4])
-    bar_style = {"hatch": hatch, "hatchcolor": HATCH_COLOR, "hatch_linewidth": hatch_linewidth, "color": BAR_COLOR, "zorder": 2}
+    bar_style = {"color": color, "zorder": 2}
     panels = [
         (gs[0, 0:2], weekdays, weekday_values, "Po danima"),
         (gs[0, 2:], months, month_values, "Po mesecima"),
@@ -110,7 +114,7 @@ def _time_bars_figure(weekdays, months, hours, weekday_values, month_values, hou
         ax = fig.add_subplot(position)
         ax.bar(labels, values, **bar_style)
         if short_numbers:
-            ax.yaxis.set_major_formatter(FuncFormatter(_short_number))
+            ax.yaxis.set_major_formatter(FuncFormatter(short_number))
         ax.set_title(title, fontsize=14)
     ax.set_xlim(-0.5, len(hours) - 0.5)
     _add_horizontal_grid(fig)
@@ -131,7 +135,7 @@ def _donut(ax, values, labels, title):
     def absolute_value(percent):
         return format_chart_val(str(round(percent / 100. * total)))
 
-    ax.pie(x=values, autopct=absolute_value, textprops={'fontsize': 7}, pctdistance=0.8, wedgeprops=PIE_WEDGE_PROPS, colors=PIE_COLORS, startangle=90)
+    ax.pie(x=values, autopct=absolute_value, textprops=PIE_LABEL_PROPS, pctdistance=0.8, wedgeprops=PIE_WEDGE_PROPS, colors=PIE_COLORS, startangle=90)
     ax.legend(labels=labels, loc='lower center', bbox_to_anchor=(0.3, -0.18, 0.5, 1), prop={'size': 8}, frameon=False)
     ax.add_artist(Circle(xy=(0, 0), radius=.4, facecolor='white'))
 
@@ -149,8 +153,8 @@ def _items_figure(item_labels, item_values):
     fig = Figure(figsize=(10, 8))
     gs = GridSpec(3, 1, figure=fig)
     ax = fig.add_subplot(gs[0:2, :])
-    ax.bar(item_labels, item_values, hatch="..", hatchcolor=HATCH_COLOR, hatch_linewidth=2, color=BAR_COLOR, zorder=2)
-    ax.yaxis.set_major_formatter(FuncFormatter(_short_number))
+    ax.bar(item_labels, item_values, color=AMOUNT_COLOR, zorder=2)
+    ax.yaxis.set_major_formatter(FuncFormatter(short_number))
     ax.set_title("Najskuplje", fontsize=14)
     _add_horizontal_grid(fig)
     for label in ax.get_xticklabels():
@@ -174,10 +178,10 @@ def build_statistics_plots(user, period):
 
     figures = {
         "receipts": lambda: _time_bars_figure(
-            weekdays, months, hours, wd_counts, mo_counts, hr_counts, hatch="//", hatch_linewidth=4, short_numbers=False
+            weekdays, months, hours, wd_counts, mo_counts, hr_counts, color=COUNT_COLOR, short_numbers=False
         ),
         "spending": lambda: _time_bars_figure(
-            weekdays, months, hours, wd_spent, mo_spent, hr_spent, hatch="..", hatch_linewidth=2, short_numbers=True
+            weekdays, months, hours, wd_spent, mo_spent, hr_spent, color=AMOUNT_COLOR, short_numbers=True
         ),
         "companies": lambda: _donuts_figure(msc_values, msc_labels, mvc_values, mvc_labels, 'Najposećenija'),
         "types": lambda: _donuts_figure(mst_values, mst_labels, mvt_values, mvt_labels, 'Najposećeniji'),

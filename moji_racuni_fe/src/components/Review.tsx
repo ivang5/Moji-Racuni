@@ -7,15 +7,18 @@ import {
   Image,
   Font,
 } from "@react-pdf/renderer";
-import { formatPrice, dateFormatter } from "../utils/utils";
+import { formatPrice } from "../utils/utils";
 import Logo from "../icons/logo/Logo_bg_color.png";
 import type { StatPlots, StatsSummary } from "../types/api";
+
+const averageFormat = new Intl.NumberFormat("sr-Latn-RS", {
+  maximumFractionDigits: 1,
+});
 
 type ReviewProps = {
   statPlots: StatPlots;
   baseStats: StatsSummary;
-  fromDate: Date | string;
-  toDate: Date | string;
+  period: string;
   showCompanyTypes: boolean;
 };
 
@@ -88,7 +91,7 @@ const styles = StyleSheet.create({
     maxWidth: 111,
     fontSize: 19,
     borderBottomWidth: 2,
-    borderBottomColor: "#23c363",
+    borderBottomColor: "#087f3c",
   },
   subTitleSpending: {
     maxWidth: 95,
@@ -109,7 +112,7 @@ const styles = StyleSheet.create({
     marginLeft: 7,
     paddingTop: 10,
     paddingBottom: 10,
-    backgroundColor: "#23c36333",
+    backgroundColor: "#087f3c1a",
     borderRadius: 20,
   },
   infoTitle: {
@@ -153,8 +156,7 @@ const styles = StyleSheet.create({
 const Review = ({
   statPlots,
   baseStats,
-  fromDate,
-  toDate,
+  period,
   showCompanyTypes,
 }: ReviewProps) => {
   const topVisitedCompany = baseStats.topCompany;
@@ -165,9 +167,7 @@ const Review = ({
       <Page size="A4" style={styles.page}>
         <Text style={styles.title}>Pregled statistike</Text>
         <Text style={styles.statType}>– Računi –</Text>
-        <Text style={styles.statDate}>
-          {dateFormatter(fromDate)} - {dateFormatter(toDate)}
-        </Text>
+        <Text style={styles.statDate}>{period}</Text>
         <View style={styles.infoGroup}>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Ukupan broj računa</Text>
@@ -205,9 +205,7 @@ const Review = ({
       <Page size="A4" style={styles.page}>
         <Text style={styles.title}>Pregled statistike</Text>
         <Text style={styles.statType}>– Potrošnja –</Text>
-        <Text style={styles.statDate}>
-          {dateFormatter(fromDate)} - {dateFormatter(toDate)}
-        </Text>
+        <Text style={styles.statDate}>{period}</Text>
         <View style={styles.infoGroup}>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Ukupno potrošeno</Text>
@@ -251,9 +249,7 @@ const Review = ({
       <Page size="A4" style={styles.page}>
         <Text style={styles.title}>Pregled statistike</Text>
         <Text style={styles.statType}>– Preduzeća –</Text>
-        <Text style={styles.statDate}>
-          {dateFormatter(fromDate)} - {dateFormatter(toDate)}
-        </Text>
+        <Text style={styles.statDate}>{period}</Text>
         <View style={styles.infoGroup}>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Najposećenije preduzeće</Text>
@@ -284,9 +280,7 @@ const Review = ({
         <Page size="A4" style={styles.page}>
           <Text style={styles.title}>Pregled statistike</Text>
           <Text style={styles.statType}>– Tipovi preduzeća –</Text>
-          <Text style={styles.statDate}>
-            {dateFormatter(fromDate)} - {dateFormatter(toDate)}
-          </Text>
+          <Text style={styles.statDate}>{period}</Text>
           <View style={styles.infoGroup}>
             <View style={styles.thirdWidth}>
               <Text style={styles.infoTitle}>Najposećenije preduzeće</Text>
@@ -320,10 +314,8 @@ const Review = ({
       )}
       <Page size="A4" style={styles.page}>
         <Text style={styles.title}>Pregled statistike</Text>
-        <Text style={styles.statType}>– Stakve –</Text>
-        <Text style={styles.statDate}>
-          {dateFormatter(fromDate)} - {dateFormatter(toDate)}
-        </Text>
+        <Text style={styles.statType}>– Stavke –</Text>
+        <Text style={styles.statDate}>{period}</Text>
         <View style={styles.infoGroup}>
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Najskuplja stavka</Text>
@@ -338,7 +330,7 @@ const Review = ({
           <View style={styles.thirdWidth}>
             <Text style={styles.infoTitle}>Prosečan broj stavki na računu</Text>
             <Text style={styles.infoVal}>
-              {Math.round(baseStats.avgItems ?? 0)}
+              {averageFormat.format(baseStats.avgItems ?? 0)}
             </Text>
           </View>
         </View>

@@ -1,6 +1,5 @@
 /*
- * Redosled kaskadnih slojeva. Stari SCSS (src/scss/bundle.scss, zajedno sa CSS-om
- * react-datepicker-a) je u sloju "legacy":
+ * Redosled kaskadnih slojeva. Stari SCSS (src/scss/bundle.scss) je u sloju "legacy":
  * iznad Tailwind preflight-a (base) i ispod utility klasa, pa Tailwind klase imaju
  * prednost nad starim stilovima. Kako stari ekrani (koren sa atributom data-legacy)
  * zadržavaju izgled bez preflight-a, objašnjeno je u src/scss/_legacy-scope.scss.
@@ -111,11 +110,11 @@
   --border: #cddbcd; /* $c-white-4 */
   --input: #c1cec1; /* $c-white-5 */
   --ring: #23c363; /* $c-green-3 */
-  --chart-1: #23c363; /* $c-green-3 */
-  --chart-2: #006c31; /* $c-green-6 */
-  --chart-3: #f0ad4e; /* $c-yellow-3 */
-  --chart-4: #80b1d3;
-  --chart-5: #fb8072;
+  --chart-1: #087f3c;
+  --chart-2: #257de0;
+  --chart-3: #f47230;
+  --chart-4: #6a4ce2;
+  --chart-5: #ee7fac;
   --sidebar: #ffffff;
   --sidebar-foreground: #101210;
   --sidebar-primary: #087f3c;
