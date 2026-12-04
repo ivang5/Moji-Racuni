@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ListPagination from "@/components/common/ListPagination";
 
 const ListPage = () => {
@@ -54,6 +54,28 @@ describe("ListPagination", () => {
       "aria-current",
       "page",
     );
+  });
+
+  describe("na uskom ekranu", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("prikazuje samo prvu, aktivnu i poslednju stranu", () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      renderAt("/racuni/strana/6");
+
+      const pageLinks = screen
+        .getAllByRole("link", { name: /^Strana \d+$/ })
+        .map((link) => link.textContent);
+      expect(pageLinks).toEqual(["1", "6", "12"]);
+      expect(screen.getAllByText("Još strana")).toHaveLength(2);
+    });
   });
 
   it("ne prikazuje se kada postoji jedna strana", () => {

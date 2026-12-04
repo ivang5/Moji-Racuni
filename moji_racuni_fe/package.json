@@ -2,6 +2,7 @@
   "name": "moji_racuni_fe",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
@@ -63,7 +64,6 @@
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "sass": "^1.108.2",
     "shadcn": "^4.23.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",

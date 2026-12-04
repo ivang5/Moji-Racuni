@@ -4,7 +4,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
 import { queryClient } from "./api/queryClient";
 import "./index.css";
-import "./scss/bundle.scss";
 
 const rootElement = document.getElementById("root");
 

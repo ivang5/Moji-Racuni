@@ -43,6 +43,9 @@ const ReceiptImportCard = () => {
   const serverError = form.formState.errors.root?.serverError;
 
   const showReceipt = (receiptId: number) => {
+    // Kada fokus napusti obaveštenja, sonner ga vraća na element sa kog je u njih ušao, pa bi ga
+    // oduzeo dijalogu koji se upravo otvorio. Zato se fokus prvo vraća na polje, pa se otvara dijalog.
+    inputRef.current?.focus();
     setDialogReceiptId(receiptId);
     setDialogOpen(true);
   };
@@ -105,7 +108,7 @@ const ReceiptImportCard = () => {
       <CardContent>
         <form
           noValidate
-          onSubmit={form.handleSubmit(onSubmit)}
+          onSubmit={(event) => form.handleSubmit(onSubmit)(event)}
           className="flex max-w-3xl flex-col gap-4"
         >
           <Controller

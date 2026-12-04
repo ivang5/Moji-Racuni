@@ -90,7 +90,7 @@ const Header = () => {
           </span>
         </Link>
 
-        <nav aria-label="Glavni meni" className="hidden md:block">
+        <nav aria-label="Glavni meni" className="hidden lg:block">
           <ul className="flex items-center gap-1">
             {items.map((item) => (
               <li key={item.to}>
@@ -106,7 +106,7 @@ const Header = () => {
           </ul>
         </nav>
 
-        <div className="ml-auto hidden md:block">
+        <div className="ml-auto hidden min-w-0 lg:block">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -121,7 +121,7 @@ const Header = () => {
               }
             >
               <CircleUserRoundIcon data-icon="inline-start" />
-              {displayName}
+              <span className="max-w-48 truncate">{displayName}</span>
               <ChevronDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -147,7 +147,7 @@ const Header = () => {
                 variant="ghost"
                 size="icon"
                 aria-label="Otvori meni"
-                className="ml-auto md:hidden"
+                className="ml-auto lg:hidden"
               />
             }
           >

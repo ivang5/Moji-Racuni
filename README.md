@@ -26,7 +26,7 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
   - Izvršiti `uv run python manage.py migrate`
   - Izvršiti `uv run python manage.py createsuperuser` (za kreiranje administratora koji treba da bude predefinisan)
 - Unutar `moji_racuni_fe` direktorijuma:
-  - Izvršiti `npm install`
+  - Izvršiti `npm ci` (instalira tačne verzije iz `package-lock.json`)
   - Kreirati `.env` fajl po uzoru na `moji_racuni_fe/.env.example`.
     - Obavezno podesiti `VITE_API_BASE_URL` na backend adresu u formatu `http://{IPv4 adresa host uređaja}:8000` (npr. `http://192.168.1.1:8000`).
 
@@ -53,17 +53,17 @@ Web aplikacija za praćenje finansija. Skladišti podatke sa fiskalnih računa i
 - `uv run pytest --endpoint-coverage` ispisuje koji API endpoint-i su pokriveni testovima.
 - Snapshot-ovi stvarnih računa za testove parsera se ne čuvaju u repozitorijumu (vidi `moji_racuni_be/receipt/tests/fixtures/README.md`).
 
-## Frontend (provere i build):
+## Frontend (testovi, provere i build):
 
 Unutar `moji_racuni_fe` direktorijuma:
 
 ```bash
+npm test             # Vitest (jednom; npm run test:watch za watch režim)
 npm run type-check   # TypeScript
 npm run lint         # ESLint
-npm test             # Vitest (jednom; npm run test:watch za watch režim)
-npm run build        # produkcioni build u dist/ (npm run preview ga servira na portu 3000)
-npm run format       # Prettier (sortira i Tailwind klase)
 npm run knip         # nekorišćeni fajlovi, export-i i zavisnosti
+npm run format       # Prettier (sortira i Tailwind klase); npm run format:check samo proverava
+npm run build        # produkcioni build u dist/ (npm run preview ga servira na portu 3000)
 npm run gen:api      # TypeScript tipovi API-ja iz ../moji_racuni_be/openapi.yaml
 ```
 

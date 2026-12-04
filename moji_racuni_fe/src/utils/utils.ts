@@ -152,3 +152,23 @@ export const getPageNumberList = (pageCount: number, activePage: number) => {
   // Kraj liste: poslednjih 6 strana
   return [1, -1, ...Array.from({ length: 6 }, (_, i) => pageCount - 5 + i)];
 };
+
+/**
+ * Kraća lista za uske ekrane (najviše 5 mesta): prva, aktivna i poslednja strana, a blizu
+ * početka ili kraja prve, odnosno poslednje tri. 0, -1 i -2 su mesta za "...".
+ */
+export const getCompactPageNumberList = (
+  pageCount: number,
+  activePage: number,
+) => {
+  if (pageCount <= 5) {
+    return Array.from({ length: pageCount }, (_, i) => i + 1);
+  }
+  if (activePage <= 3) {
+    return [1, 2, 3, 0, pageCount];
+  }
+  if (activePage >= pageCount - 2) {
+    return [1, -1, pageCount - 2, pageCount - 1, pageCount];
+  }
+  return [1, -1, activePage, -2, pageCount];
+};

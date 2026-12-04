@@ -86,13 +86,6 @@ export default defineConfig(({ mode, isPreview }) => {
       // which needs code splitting (not supported by the iife format).
       format: "es",
     },
-    css: {
-      preprocessorOptions: {
-        scss: {
-          silenceDeprecations: ["import"],
-        },
-      },
-    },
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],

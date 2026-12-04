@@ -10,6 +10,7 @@ import {
   formatPrice,
   formatQuantity,
   getAllTime,
+  getCompactPageNumberList,
   getLastMonth,
   getLastYear,
   getPageNumberList,
@@ -93,6 +94,38 @@ describe("getPageNumberList", () => {
       expect(getPageNumberList(20, activePage)).toEqual(lastSix);
     }
     expect(getPageNumberList(9, 5)).toEqual([1, -1, 4, 5, 6, 7, 8, 9]);
+  });
+});
+
+describe("getCompactPageNumberList", () => {
+  it("vraća sve strane kada ih ima najviše 5", () => {
+    expect(getCompactPageNumberList(1, 1)).toEqual([1]);
+    expect(getCompactPageNumberList(5, 4)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("na početku i na kraju prikazuje po tri strane", () => {
+    for (const activePage of [1, 2, 3]) {
+      expect(getCompactPageNumberList(9, activePage)).toEqual([1, 2, 3, 0, 9]);
+    }
+    for (const activePage of [7, 8, 9]) {
+      expect(getCompactPageNumberList(9, activePage)).toEqual([1, -1, 7, 8, 9]);
+    }
+    expect(getCompactPageNumberList(6, 4)).toEqual([1, -1, 4, 5, 6]);
+  });
+
+  it("u sredini prikazuje prvu, aktivnu i poslednju stranu", () => {
+    expect(getCompactPageNumberList(9, 4)).toEqual([1, -1, 4, -2, 9]);
+    expect(getCompactPageNumberList(20, 10)).toEqual([1, -1, 10, -2, 20]);
+  });
+
+  it("ima najviše 5 mesta i uvek aktivnu stranu", () => {
+    for (let pageCount = 1; pageCount <= 30; pageCount++) {
+      for (let activePage = 1; activePage <= pageCount; activePage++) {
+        const list = getCompactPageNumberList(pageCount, activePage);
+        expect(list.length).toBeLessThanOrEqual(5);
+        expect(list).toContain(activePage);
+      }
+    }
   });
 });
 
