@@ -9,7 +9,8 @@ import {
   PaginationEllipsis,
   PaginationItem,
 } from "@/components/ui/pagination";
-import { getPageNumberList } from "@/utils/utils";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { getCompactPageNumberList, getPageNumberList } from "@/utils/utils";
 
 type PageLinkProps = {
   to: string | null;
@@ -59,12 +60,17 @@ type ListPaginationProps = {
   className?: string;
 };
 
+/** Tailwind breakpoint `sm` (40rem): ispod njega cela lista strana ne staje u red. */
+const WIDE_QUERY = "(min-width: 40rem)";
+
 const ListPagination = ({
   page,
   pageCount,
   getHref,
   className,
 }: ListPaginationProps) => {
+  const isWide = useMediaQuery(WIDE_QUERY, true);
+
   if (pageCount <= 1) {
     return null;
   }
@@ -82,7 +88,10 @@ const ListPagination = ({
             <span className="hidden sm:block">Prethodna</span>
           </PageLink>
         </PaginationItem>
-        {getPageNumberList(pageCount, page).map((pageNumber) => (
+        {(isWide ? getPageNumberList : getCompactPageNumberList)(
+          pageCount,
+          page,
+        ).map((pageNumber) => (
           <PaginationItem key={pageNumber}>
             {/* 0, -1 i -2 označavaju preskočene strane */}
             {pageNumber > 0 ? (

@@ -18,10 +18,6 @@ const Users = lazy(() => import("./pages/Users"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Statistics = lazy(() => import("./pages/Statistics"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-// Pregled UI komponenti postoji samo u dev modu; u build-u ne nastaje ni njegov chunk
-const UiPreview = import.meta.env.DEV
-  ? lazy(() => import("./dev/UiPreview"))
-  : null;
 
 // Liste sa stranom u query parametru; stari linkovi (/racuni/strana/2) se preusmeravaju
 const LIST_PATHS = ["racuni", "prijave", "preduzeca", "korisnici"];
@@ -53,7 +49,6 @@ function App() {
                 </Route>
               </Route>
               <Route path="prijava" element={<Login />} />
-              {UiPreview && <Route path="_ui" element={<UiPreview />} />}
             </Routes>
           </Suspense>
         </AuthProvider>
