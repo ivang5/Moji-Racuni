@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Page,
   View,
@@ -7,7 +8,17 @@ import {
   Image,
   Font,
 } from "@react-pdf/renderer";
-import { formatPrice } from "../utils/utils";
+import poppinsLatin500 from "@fontsource/poppins/files/poppins-latin-500-normal.woff";
+import poppinsLatin600 from "@fontsource/poppins/files/poppins-latin-600-normal.woff";
+import poppinsLatinExt500 from "@fontsource/poppins/files/poppins-latin-ext-500-normal.woff";
+import poppinsLatinExt600 from "@fontsource/poppins/files/poppins-latin-ext-600-normal.woff";
+import sourceSansCyrillic400 from "@fontsource/source-sans-pro/files/source-sans-pro-cyrillic-400-normal.woff";
+import sourceSansCyrillic600 from "@fontsource/source-sans-pro/files/source-sans-pro-cyrillic-600-normal.woff";
+import sourceSansLatin400 from "@fontsource/source-sans-pro/files/source-sans-pro-latin-400-normal.woff";
+import sourceSansLatin600 from "@fontsource/source-sans-pro/files/source-sans-pro-latin-600-normal.woff";
+import sourceSansLatinExt400 from "@fontsource/source-sans-pro/files/source-sans-pro-latin-ext-400-normal.woff";
+import sourceSansLatinExt600 from "@fontsource/source-sans-pro/files/source-sans-pro-latin-ext-600-normal.woff";
+import { dateFormatter, formatPrice } from "../utils/utils";
 import Logo from "../icons/logo/Logo_bg_color.png";
 import type { StatPlots, StatsSummary } from "../types/api";
 
@@ -22,43 +33,41 @@ type ReviewProps = {
   showCompanyTypes: boolean;
 };
 
-Font.register({
-  family: "Roboto",
-  fonts: [
-    {
-      src: "https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-light-webfont.ttf",
-      fontWeight: 300,
-    },
-    {
-      src: "https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-regular-webfont.ttf",
-      fontWeight: 400,
-    },
-    {
-      src: "https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-medium-webfont.ttf",
-      fontWeight: 500,
-    },
-    {
-      src: "https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-bold-webfont.ttf",
-      fontWeight: 600,
-    },
-  ],
+// Fontovi aplikacije se učitavaju iz same aplikacije (@fontsource), bez spoljnih zahteva. Fajlovi su
+// podeljeni po pismu (č, ć, š, ž, đ su u "latin-ext"), a react-pdf svaki znak uzima iz prve porodice
+// u `fontFamily` koja ga ima, pa je svaki podskup posebna porodica.
+const registerSubsets = (
+  family: string,
+  subsets: Record<string, Record<number, string>>,
+) =>
+  Object.entries(subsets).map(([subset, files]) => {
+    const name = `${family} ${subset}`;
+    Font.register({
+      family: name,
+      fonts: Object.entries(files).map(([fontWeight, src]) => ({
+        src,
+        fontWeight: Number(fontWeight),
+      })),
+    });
+    return name;
+  });
+
+/** Naslovi (stalan tekst, samo latinica). */
+const HEADING_FONT = registerSubsets("Poppins", {
+  latin: { 500: poppinsLatin500, 600: poppinsLatin600 },
+  "latin-ext": { 500: poppinsLatinExt500, 600: poppinsLatinExt600 },
+});
+
+/** Ostali tekst; nazivi preduzeća i stavki sa PURS-a mogu biti i na ćirilici. */
+const TEXT_FONT = registerSubsets("Source Sans Pro", {
+  latin: { 400: sourceSansLatin400, 600: sourceSansLatin600 },
+  "latin-ext": { 400: sourceSansLatinExt400, 600: sourceSansLatinExt600 },
+  cyrillic: { 400: sourceSansCyrillic400, 600: sourceSansCyrillic600 },
 });
 
 const styles = StyleSheet.create({
   page: {
-    fontFamily: "Roboto",
-  },
-  container: {
-    flexDirection: "row",
-    marginTop: 10,
-    marginBottom: 10,
-    marginRight: 5,
-    marginLeft: 5,
-  },
-  halfWidth: {
-    marginRight: 5,
-    marginLeft: 5,
-    width: "50%",
+    fontFamily: TEXT_FONT,
   },
   thirdWidth: {
     marginLeft: 2,
@@ -68,14 +77,16 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 10,
-    fontSize: 28,
+    fontFamily: HEADING_FONT,
+    fontSize: 26,
     textAlign: "center",
-    fontWeight: "bold",
+    fontWeight: 600,
   },
   statType: {
-    fontSize: 16,
+    fontFamily: HEADING_FONT,
+    fontSize: 15,
     textAlign: "center",
-    fontWeight: "bold",
+    fontWeight: 600,
   },
   statDate: {
     marginTop: 5,
@@ -84,26 +95,16 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   subTitle: {
+    alignSelf: "flex-start",
     marginTop: 20,
     marginBottom: 25,
     marginLeft: 10,
     paddingBottom: 2,
-    maxWidth: 111,
-    fontSize: 19,
+    fontFamily: HEADING_FONT,
+    fontSize: 17,
+    fontWeight: 500,
     borderBottomWidth: 2,
     borderBottomColor: "#087f3c",
-  },
-  subTitleSpending: {
-    maxWidth: 95,
-  },
-  subTitleCompanies: {
-    maxWidth: 102,
-  },
-  subTitleTypes: {
-    maxWidth: 159,
-  },
-  subTitleItems: {
-    maxWidth: 134,
   },
   infoGroup: {
     display: "flex",
@@ -122,6 +123,7 @@ const styles = StyleSheet.create({
   },
   infoVal: {
     fontSize: 16,
+    fontWeight: 600,
   },
   footer: {
     position: "absolute",
@@ -131,21 +133,22 @@ const styles = StyleSheet.create({
     display: "flex",
     flexDirection: "row",
     justifyContent: "space-between",
-    alignContent: "center",
-    marginTop: 10,
+    alignItems: "center",
   },
   footerBrand: {
     display: "flex",
     flexDirection: "row",
+    alignItems: "center",
   },
-  footerText: {
-    marginTop: 4,
-    marginLeft: 12,
-    fontSize: 12,
+  footerBrandName: {
+    marginLeft: 8,
+    fontFamily: HEADING_FONT,
+    fontSize: 11,
+    fontWeight: 600,
   },
-  footerAddress: {
-    marginTop: 4,
-    fontSize: 12,
+  footerInfo: {
+    fontSize: 10,
+    color: "#555555",
   },
   logo: {
     height: 25,
@@ -153,199 +156,152 @@ const styles = StyleSheet.create({
   },
 });
 
+type SummaryValue = { label: string; value: ReactNode };
+
+type StatsPageProps = {
+  section: string;
+  period: string;
+  summary: [SummaryValue, SummaryValue, SummaryValue];
+  chartTitle: string;
+  /** PNG grafikona kodiran u base64. */
+  chart: string;
+  createdAt: string;
+};
+
+const StatsPage = ({
+  section,
+  period,
+  summary,
+  chartTitle,
+  chart,
+  createdAt,
+}: StatsPageProps) => (
+  <Page size="A4" style={styles.page}>
+    <Text style={styles.title}>Pregled statistike</Text>
+    <Text style={styles.statType}>– {section} –</Text>
+    <Text style={styles.statDate}>{period}</Text>
+    <View style={styles.infoGroup}>
+      {summary.map(({ label, value }) => (
+        <View key={label} style={styles.thirdWidth}>
+          <Text style={styles.infoTitle}>{label}</Text>
+          <Text style={styles.infoVal}>{value}</Text>
+        </View>
+      ))}
+    </View>
+    <Text style={styles.subTitle}>{chartTitle}</Text>
+    <Image src={`data:image/png;base64,${chart}`} />
+    <View style={styles.footer} fixed>
+      <View style={styles.footerBrand}>
+        <Image src={Logo} style={styles.logo} />
+        <Text style={styles.footerBrandName}>Moji Računi</Text>
+      </View>
+      <Text
+        style={styles.footerInfo}
+        render={({ pageNumber, totalPages }) =>
+          `Napravljeno ${createdAt} · Strana ${pageNumber} od ${totalPages}`
+        }
+        fixed
+      />
+    </View>
+  </Page>
+);
+
+const amount = (value: number | null | undefined) =>
+  `${value ? formatPrice(value) : 0} RSD`;
+
 const Review = ({
   statPlots,
   baseStats,
   period,
   showCompanyTypes,
 }: ReviewProps) => {
-  const topVisitedCompany = baseStats.topCompany;
-  const topValuableItem = baseStats.topItem;
+  const createdAt = dateFormatter(new Date());
+  const companiesSummary: StatsPageProps["summary"] = [
+    {
+      label: "Najposećenije preduzeće",
+      value: baseStats.topCompany?.companyName,
+    },
+    { label: "Broj posećenih preduzeća", value: baseStats.companyCount },
+    { label: "Broj posećenih prodajnih mesta", value: baseStats.unitCount },
+  ];
 
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>Pregled statistike</Text>
-        <Text style={styles.statType}>– Računi –</Text>
-        <Text style={styles.statDate}>{period}</Text>
-        <View style={styles.infoGroup}>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Ukupan broj računa</Text>
-            <Text style={styles.infoVal}>{baseStats.receiptsCount}</Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Najveći račun</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.mostSpentReceipt
-                ? formatPrice(baseStats.mostSpentReceipt)
-                : 0}{" "}
-              RSD
-            </Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Prosečna vrednost računa</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.avgSpentReceipt
-                ? formatPrice(baseStats.avgSpentReceipt)
-                : 0}{" "}
-              RSD
-            </Text>
-          </View>
-        </View>
-        <Text style={styles.subTitle}>Broj računa</Text>
-        <Image src={`data:image/png;base64,${statPlots.receipts}`} />
-        <View style={styles.footer}>
-          <View style={styles.footerBrand}>
-            <Image src={Logo} style={styles.logo} />
-            <Text style={styles.footerText}>Moji Računi</Text>
-          </View>
-          <Text style={styles.footerAddress}>address placeholder</Text>
-        </View>
-      </Page>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>Pregled statistike</Text>
-        <Text style={styles.statType}>– Potrošnja –</Text>
-        <Text style={styles.statDate}>{period}</Text>
-        <View style={styles.infoGroup}>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Ukupno potrošeno</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.totalSpent ? formatPrice(baseStats.totalSpent) : 0} RSD
-            </Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Potrošeno na PDV</Text>
-            <Text style={styles.infoVal}>
-              {baseStats.totalSpentVat
-                ? formatPrice(baseStats.totalSpentVat)
-                : 0}{" "}
-              RSD
-            </Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>
-              Najviše potrošeno u jednom danu
-            </Text>
-            <Text style={styles.infoVal}>
-              {baseStats.mostSpentInADay
-                ? formatPrice(baseStats.mostSpentInADay)
-                : 0}{" "}
-              RSD
-            </Text>
-          </View>
-        </View>
-        <Text style={[styles.subTitle, styles.subTitleSpending]}>
-          Potrošnja
-        </Text>
-        <Image src={`data:image/png;base64,${statPlots.spending}`} />
-        <View style={styles.footer}>
-          <View style={styles.footerBrand}>
-            <Image src={Logo} style={styles.logo} />
-            <Text style={styles.footerText}>Moji Računi</Text>
-          </View>
-          <Text style={styles.footerAddress}>address placeholder</Text>
-        </View>
-      </Page>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>Pregled statistike</Text>
-        <Text style={styles.statType}>– Preduzeća –</Text>
-        <Text style={styles.statDate}>{period}</Text>
-        <View style={styles.infoGroup}>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Najposećenije preduzeće</Text>
-            <Text style={styles.infoVal}>{topVisitedCompany?.companyName}</Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Broj posećenih preduzeća</Text>
-            <Text style={styles.infoVal}>{baseStats.companyCount}</Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Broj posećenih prodajnih mesta</Text>
-            <Text style={styles.infoVal}>{baseStats.unitCount}</Text>
-          </View>
-        </View>
-        <Text style={[styles.subTitle, styles.subTitleCompanies]}>
-          Preduzeća
-        </Text>
-        <Image src={`data:image/png;base64,${statPlots.companies}`} />
-        <View style={styles.footer}>
-          <View style={styles.footerBrand}>
-            <Image src={Logo} style={styles.logo} />
-            <Text style={styles.footerText}>Moji Računi</Text>
-          </View>
-          <Text style={styles.footerAddress}>address placeholder</Text>
-        </View>
-      </Page>
+      <StatsPage
+        section="Računi"
+        period={period}
+        summary={[
+          { label: "Ukupan broj računa", value: baseStats.receiptsCount },
+          {
+            label: "Najveći račun",
+            value: amount(baseStats.mostSpentReceipt),
+          },
+          {
+            label: "Prosečna vrednost računa",
+            value: amount(baseStats.avgSpentReceipt),
+          },
+        ]}
+        chartTitle="Broj računa"
+        chart={statPlots.receipts}
+        createdAt={createdAt}
+      />
+      <StatsPage
+        section="Potrošnja"
+        period={period}
+        summary={[
+          { label: "Ukupno potrošeno", value: amount(baseStats.totalSpent) },
+          {
+            label: "Potrošeno na PDV",
+            value: amount(baseStats.totalSpentVat),
+          },
+          {
+            label: "Najviše potrošeno u jednom danu",
+            value: amount(baseStats.mostSpentInADay),
+          },
+        ]}
+        chartTitle="Potrošnja"
+        chart={statPlots.spending}
+        createdAt={createdAt}
+      />
+      <StatsPage
+        section="Preduzeća"
+        period={period}
+        summary={companiesSummary}
+        chartTitle="Preduzeća"
+        chart={statPlots.companies}
+        createdAt={createdAt}
+      />
       {showCompanyTypes && (
-        <Page size="A4" style={styles.page}>
-          <Text style={styles.title}>Pregled statistike</Text>
-          <Text style={styles.statType}>– Tipovi preduzeća –</Text>
-          <Text style={styles.statDate}>{period}</Text>
-          <View style={styles.infoGroup}>
-            <View style={styles.thirdWidth}>
-              <Text style={styles.infoTitle}>Najposećenije preduzeće</Text>
-              <Text style={styles.infoVal}>
-                {topVisitedCompany?.companyName}
-              </Text>
-            </View>
-            <View style={styles.thirdWidth}>
-              <Text style={styles.infoTitle}>Broj posećenih preduzeća</Text>
-              <Text style={styles.infoVal}>{baseStats.companyCount}</Text>
-            </View>
-            <View style={styles.thirdWidth}>
-              <Text style={styles.infoTitle}>
-                Broj posećenih prodajnih mesta
-              </Text>
-              <Text style={styles.infoVal}>{baseStats.unitCount}</Text>
-            </View>
-          </View>
-          <Text style={[styles.subTitle, styles.subTitleTypes]}>
-            Tipovi preduzeća
-          </Text>
-          <Image src={`data:image/png;base64,${statPlots.types}`} />
-          <View style={styles.footer}>
-            <View style={styles.footerBrand}>
-              <Image src={Logo} style={styles.logo} />
-              <Text style={styles.footerText}>Moji Računi</Text>
-            </View>
-            <Text style={styles.footerAddress}>address placeholder</Text>
-          </View>
-        </Page>
+        <StatsPage
+          section="Tipovi preduzeća"
+          period={period}
+          summary={companiesSummary}
+          chartTitle="Tipovi preduzeća"
+          chart={statPlots.types}
+          createdAt={createdAt}
+        />
       )}
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>Pregled statistike</Text>
-        <Text style={styles.statType}>– Stavke –</Text>
-        <Text style={styles.statDate}>{period}</Text>
-        <View style={styles.infoGroup}>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Najskuplja stavka</Text>
-            <Text style={styles.infoVal}>{topValuableItem?.name}</Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>
-              Najviše stavki na jednom računu
-            </Text>
-            <Text style={styles.infoVal}>{baseStats.mostItems}</Text>
-          </View>
-          <View style={styles.thirdWidth}>
-            <Text style={styles.infoTitle}>Prosečan broj stavki na računu</Text>
-            <Text style={styles.infoVal}>
-              {averageFormat.format(baseStats.avgItems ?? 0)}
-            </Text>
-          </View>
-        </View>
-        <Text style={[styles.subTitle, styles.subTitleItems]}>
-          Stavke računa
-        </Text>
-        <Image src={`data:image/png;base64,${statPlots.items}`} />
-        <View style={styles.footer}>
-          <View style={styles.footerBrand}>
-            <Image src={Logo} style={styles.logo} />
-            <Text style={styles.footerText}>Moji Računi</Text>
-          </View>
-          <Text style={styles.footerAddress}>address placeholder</Text>
-        </View>
-      </Page>
+      <StatsPage
+        section="Stavke"
+        period={period}
+        summary={[
+          {
+            label: "Najskuplja stavka",
+            value: baseStats.topItem?.name,
+          },
+          {
+            label: "Najviše stavki na jednom računu",
+            value: baseStats.mostItems,
+          },
+          {
+            label: "Prosečan broj stavki na računu",
+            value: averageFormat.format(baseStats.avgItems ?? 0),
+          },
+        ]}
+        chartTitle="Stavke računa"
+        chart={statPlots.items}
+        createdAt={createdAt}
+      />
     </Document>
   );
 };

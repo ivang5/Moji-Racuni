@@ -1,5 +1,5 @@
 """
-Grafikoni statistike za PDF izveštaj (GET /api/receipts/plot/).
+Grafikoni statistike za PDF izveštaj (GET /api/stats/plots/).
 
 Grafikoni se crtaju objektnim API-jem (matplotlib.figure.Figure, bez pyplot-a): nema globalnog
 stanja figura ni GUI backend-a, a slike se čuvaju u memoriji (BytesIO), ne na disku, pa se
@@ -7,6 +7,7 @@ zahtevi različitih korisnika ne mešaju. Matplotlib ipak nije garantovano threa
 fontova i teksta), pa se crtanje dodatno izvršava pod lock-om.
 """
 import base64
+import math
 import threading
 from io import BytesIO
 
@@ -38,23 +39,26 @@ MAX_ITEM_LABEL = 30
 _RENDER_LOCK = threading.Lock()
 
 
-def format_chart_val(number):
-    """Kratak zapis iznosa na pie grafikonu: 1234 -> "1.2k", 12345 -> "12.3k", 1234567 -> "1.2M" (bez zaokruživanja)."""
-    digits = str(round(int(number)))
-    match len(digits):
-        case 4:
-            return f"{digits[0]}.{digits[1]}k"
-        case 5:
-            return f"{digits[:2]}.{digits[2]}k"
-        case 6:
-            return f"{digits[:3]}k"
-        case 7:
-            return f"{digits[0]}.{digits[1]}M"
-        case 8:
-            return f"{digits[:2]}.{digits[2]}M"
-        case 9:
-            return f"{digits[:3]}M"
-    return number
+COMPACT_UNITS = ((1, ""), (1_000, "k"), (1_000_000, "M"), (1_000_000_000, " mlrd"))
+
+
+def compact_number(value):
+    """
+    Kratak zapis broja na grafikonu, isti kao na FE-u (formatCompactNumber u src/lib/statsCharts.ts):
+    do 999 ceo broj, zatim hiljade i milioni sa najviše jednom decimalom i decimalnim zarezom
+    (950 -> "950", 1500 -> "1,5k", 25449 -> "25,4k", 999960 -> "1M", 2500000 -> "2,5M").
+    """
+    value = float(value)
+    sign = "-" if value < 0 else ""
+    absolute = abs(value)
+    for index, (divisor, suffix) in enumerate(COMPACT_UNITS):
+        #* Zaokruživanje polovine naviše, kao Math.round (round() bi 2,5 zaokružio na 2)
+        scaled = math.floor(absolute / divisor * 10 + 0.5) / 10 if divisor > 1 else math.floor(absolute + 0.5)
+        #* Veća jedinica tek kada bi zaokružena vrednost bila 1000 ili više (999960 -> "1M", ne "1000k")
+        if scaled < 1000 or index == len(COMPACT_UNITS) - 1:
+            #* Srpski zapis: tačka za hiljade, zarez za decimale, bez ",0"
+            number = f"{scaled:,.1f}".translate(str.maketrans(",.", ".,")).removesuffix(",0")
+            return f"{sign}{number}{suffix}"
 
 
 def time_series_data(rows, unit):
@@ -78,13 +82,11 @@ def items_data(items):
 
 def short_number(x, pos=None):
     """
-    Oznaka na osi: hiljade i milioni sa najviše jednom decimalom (2500 -> "2,5k", 15000 -> "15k"),
-    kao na grafikonima na FE-u. Bez decimale bi se susedne oznake ponavljale (3500 i 4000 -> "4k").
+    Oznaka na osi (FuncFormatter prosleđuje i poziciju): hiljade i milioni sa najviše jednom
+    decimalom (2500 -> "2,5k", 15000 -> "15k"). Bez decimale bi se susedne oznake ponavljale
+    (3500 i 4000 -> "4k").
     """
-    for divisor, suffix in ((1e6, "M"), (1e3, "k")):
-        if abs(x) >= divisor:
-            return f"{x / divisor:.1f}".removesuffix(".0").replace(".", ",") + suffix
-    return f"{x:.0f}"
+    return compact_number(x)
 
 
 def _to_base64_png(fig):
@@ -133,7 +135,7 @@ def _donut(ax, values, labels, title):
     total = float(sum(values))
 
     def absolute_value(percent):
-        return format_chart_val(str(round(percent / 100. * total)))
+        return compact_number(percent / 100 * total)
 
     ax.pie(x=values, autopct=absolute_value, textprops=PIE_LABEL_PROPS, pctdistance=0.8, wedgeprops=PIE_WEDGE_PROPS, colors=PIE_COLORS, startangle=90)
     ax.legend(labels=labels, loc='lower center', bbox_to_anchor=(0.3, -0.18, 0.5, 1), prop={'size': 8}, frameon=False)

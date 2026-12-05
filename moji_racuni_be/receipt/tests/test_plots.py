@@ -5,6 +5,7 @@ istovremenih zahteva. Upiti se mock-uju (baza se ne koristi), a DPI se smanjuje 
 import base64
 import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -90,19 +91,38 @@ def test_time_series_labels_follow_bucket_numbers():
 @pytest.mark.parametrize(
     "number, expected",
     [
-        ("999", "999"),
-        ("1234", "1.2k"),
-        ("1999", "1.9k"),
-        ("12345", "12.3k"),
-        ("123456", "123k"),
-        ("1234567", "1.2M"),
-        ("12345678", "12.3M"),
-        ("123456789", "123M"),
+        (0, "0"),
+        (7, "7"),
+        (950, "950"),
+        (999.4, "999"),
+        (999.6, "1k"),
+        (1000, "1k"),
+        (1500, "1,5k"),
+        (2500, "2,5k"),
+        (14_449, "14,4k"),
+        (14_450, "14,5k"),
+        (25_449, "25,4k"),
+        (999_940, "999,9k"),
+        (999_960, "1M"),
+        (2_500_000, "2,5M"),
+        (99_999_999, "100M"),
+        (1_500_000_000, "1,5 mlrd"),
+        (-1500, "-1,5k"),
+        (Decimal("1234.50"), "1,2k"),
     ],
 )
-def test_format_chart_val(number, expected):
-    #* Ranije je 4-cifren broj dva puta koristio prvu cifru (1234 -> "1.1k")
-    assert plots.format_chart_val(number) == expected
+def test_compact_number_matches_frontend(number, expected):
+    #* Isti zapis kao formatCompactNumber na FE-u: decimalni zarez i zaokruživanje (ne odsecanje)
+    assert plots.compact_number(number) == expected
+
+
+def test_donut_labels_are_compact_numbers():
+    fig = plots._donuts_figure([14_449.0, 2_500.0], ["Alfa", "Beta"], [3.0, 1.0], ["Alfa", "Beta"], "Najposećenija")
+
+    #* Pie pravi i prazne tekstove za labele isečaka (nazivi su u legendi)
+    labels = [[text.get_text() for text in ax.texts if text.get_text()] for ax in fig.get_axes()]
+
+    assert labels == [["14,4k", "2,5k"], ["3", "1"]]
 
 
 @pytest.mark.parametrize(
