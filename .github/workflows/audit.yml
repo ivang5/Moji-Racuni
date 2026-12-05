@@ -1,0 +1,73 @@
+# Poznate ranjivosti u zavisnostima (npm audit, pip-audit). Odvojeno od CI-ja, da nova advisory ne
+# obori push koji nema veze sa zavisnostima. Raspored radi samo iz podrazumevane grane (master), a
+# proverava i master (objavljena verzija) i develop.
+name: Audit zavisnosti
+
+on:
+  schedule:
+    # Ponedeljkom u 05:17 UTC (van punog sata, kada GitHub najčešće kasni sa rasporedom)
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Eksplicitan bash uključuje i "pipefail" (pip-audit čita listu iz pipe-a)
+    shell: bash
+
+jobs:
+  npm:
+    name: npm audit (${{ matrix.branch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [develop, master]
+    defaults:
+      run:
+        working-directory: moji_racuni_fe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: moji_racuni_fe/.nvmrc
+
+      # Čita samo package-lock.json (bez instalacije)
+      - run: npm audit
+
+  python:
+    name: pip-audit (${{ matrix.branch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [develop, master]
+    defaults:
+      run:
+        working-directory: moji_racuni_be
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          working-directory: moji_racuni_be
+
+      # Tačne verzije (sa hash-evima) iz uv.lock, uključujući dev grupu; bez instalacije paketa
+      - run: >-
+          uv export --locked --all-groups --no-emit-project --format requirements-txt
+          | uvx pip-audit -r /dev/stdin --disable-pip

@@ -1,0 +1,140 @@
+# Iste provere kao lokalno (vidi README.md): FE (TypeScript, ESLint, knip, Prettier, Vitest, build)
+# i BE (Django provere, migracije i pytest nad MariaDB).
+name: CI
+
+on:
+  push:
+    branches: [develop, master]
+  # Svi PR-ovi: ka master-u (npr. iz release grane) i Dependabot PR-ovi ka develop-u
+  pull_request:
+  workflow_dispatch:
+
+# Novi push na istu granu (ili u isti PR) prekida prolaz koji je još u toku
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Eksplicitan bash uključuje i "pipefail"
+    shell: bash
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: moji_racuni_fe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: moji_racuni_fe/.nvmrc
+          cache: npm
+          cache-dependency-path: moji_racuni_fe/package-lock.json
+
+      - name: Instalacija zavisnosti
+        id: install
+        # Ranjivosti proverava poseban workflow (audit.yml)
+        run: npm ci --no-audit --no-fund
+
+      # Provere se izvršavaju i kada neka prethodna padne, da jedan prolaz prijavi sve greške
+      - name: TypeScript
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run type-check
+
+      - name: ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - name: Knip
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run knip
+
+      - name: Prettier
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+
+      - name: Testovi (Vitest)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: moji_racuni_be
+    services:
+      mariadb:
+        # Zvanična slika pri inicijalizaciji učitava i tabele vremenskih zona (osim uz
+        # MARIADB_INITDB_SKIP_TZINFO), koje traže statistika i provera receipt.E001.
+        image: mariadb:13
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: moji_racuni
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # Baza postoji samo dok traje job; testovi prave test_moji_racuni (root ima CREATE DATABASE)
+      DB_NAME: moji_racuni
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      # DJANGO_DEBUG nije uključen, pa podešavanja traže sopstveni ključ; ovaj važi samo za testove
+      DJANGO_SECRET_KEY: ci-samo-za-testove-nije-tajna-7d3f9a1c5e8b2046
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # mysqlclient za Linux nema wheel i build-uje se iz izvora. Runner ima i MySQL klijentsku
+      # biblioteku, pa se MariaDB Connector/C bira eksplicitno (isti klijent kao lokalno).
+      - name: MariaDB Connector/C
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libmariadb-dev pkg-config
+          echo "MYSQLCLIENT_CFLAGS=$(pkg-config --cflags libmariadb)" >> "$GITHUB_ENV"
+          echo "MYSQLCLIENT_LDFLAGS=$(pkg-config --libs libmariadb)" >> "$GITHUB_ENV"
+
+      # Python verzija iz .python-version; keš za uv je podrazumevano uključen (ključ je uv.lock)
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          working-directory: moji_racuni_be
+
+      - name: Instalacija zavisnosti
+        id: install
+        run: uv sync --locked
+
+      # Uključuje i proveru tabela vremenskih zona (receipt.E001)
+      - name: Django provere
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: uv run python manage.py check --database default
+
+      - name: Migracije su ažurne
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: uv run python manage.py makemigrations --check --dry-run
+
+      # Proverava i da je openapi.yaml ažuran (moji_racuni_be/tests/test_openapi.py)
+      - name: Testovi (pytest)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: uv run pytest
