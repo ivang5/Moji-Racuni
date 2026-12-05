@@ -1,4 +1,4 @@
-# Iste provere kao lokalno (vidi README.md): FE (TypeScript, ESLint, knip, Prettier, Vitest, build)
+# Iste provere kao lokalno: FE (TypeScript, ESLint, knip, Prettier, Vitest, build)
 # i BE (Django provere, migracije i pytest nad MariaDB).
 name: CI
 
