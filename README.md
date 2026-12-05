@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/ivang5/Moji-Racuni/actions/workflows/ci.yml"><img src="https://github.com/ivang5/Moji-Racuni/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licenca-MIT-blue" alt="Licenca: MIT"></a>
 </p>
 
 Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. Dovoljno je da link nalepite u aplikaciju, a ona sama preuzme prodavca, prodajno mesto i sve stavke sa računa, bez ručnog prepisivanja. Iz tih podataka pravi pregled potrošnje po periodima, prodavnicama i proizvodima.
@@ -89,3 +90,7 @@ Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte 
 cd moji_racuni_be && uv run pytest     # backend (MariaDB korisnik mora moći da napravi test bazu)
 cd ../moji_racuni_fe && npm test       # frontend
 ```
+
+## Licenca
+
+Projekat je objavljen pod [MIT licencom](LICENSE).
