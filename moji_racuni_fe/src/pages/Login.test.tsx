@@ -1,5 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  type InitialEntry,
+} from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/errors";
 import AuthContext, { type AuthContextValue } from "@/context/AuthContext";
@@ -7,9 +13,18 @@ import Login from "@/pages/Login";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const renderLogin = (auth: Partial<AuthContextValue> = {}) => {
+const CurrentPage = () => {
+  const { pathname, search } = useLocation();
+  return <p>Stranica {pathname + search}</p>;
+};
+
+const renderLogin = (
+  auth: Partial<AuthContextValue> = {},
+  entry: InitialEntry = "/prijava",
+) => {
   const value: AuthContextValue = {
     user: null,
+    loggedOut: false,
     login: vi.fn().mockResolvedValue(undefined),
     register: vi.fn().mockResolvedValue({ loggedIn: true }),
     logout: vi.fn(),
@@ -17,10 +32,11 @@ const renderLogin = (auth: Partial<AuthContextValue> = {}) => {
   };
   render(
     <AuthContext.Provider value={value}>
-      <MemoryRouter initialEntries={["/prijava"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/prijava" element={<Login />} />
           <Route path="/" element={<p>Početna strana</p>} />
+          <Route path="*" element={<CurrentPage />} />
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -154,6 +170,26 @@ describe("Prijava", () => {
     });
 
     expect(screen.getByText("Početna strana")).toBeInTheDocument();
+  });
+
+  it("prijavljen korisnik ide na stranicu sa koje je poslat na prijavu", () => {
+    renderLogin(
+      {
+        user: {
+          user_id: "1",
+          username: "qa_regular",
+          role: "REGULAR",
+          exp: 0,
+          iat: 0,
+        },
+      },
+      {
+        pathname: "/prijava",
+        state: { from: { pathname: "/racuni", search: "?q=mleko", hash: "" } },
+      },
+    );
+
+    expect(screen.getByText("Stranica /racuni?q=mleko")).toBeInTheDocument();
   });
 });
 

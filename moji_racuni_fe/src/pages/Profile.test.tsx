@@ -45,6 +45,7 @@ const makeUser = (overrides: Partial<User> = {}): User => ({
 const renderProfile = (role: UserRole = "REGULAR") => {
   const auth: AuthContextValue = {
     user: { user_id: "7", username: "qa_korisnik", role, exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

@@ -158,6 +158,44 @@ def test_redirect_outside_receipt_page_is_not_followed(purs, location):
     assert len(purs.calls) == 1
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://suf.purs.gov.rs/Error/ServiceUnavailable",
+        "/Error/ServiceUnavailable",
+        "/error/serviceunavailable/",
+        "http://suf.purs.gov.rs/Error/ServiceUnavailable?aspxerrorpath=/v/",
+        "/Error/InternalServerError",
+        "/Error/BadGateway",
+        "/Error/GatewayTimeout",
+        "/Error/TooManyRequests",
+    ],
+)
+def test_redirect_to_unavailable_error_page_means_purs_is_unavailable(purs, location):
+    purs.set(FakeResponse(302, headers={"Location": location}))
+
+    with pytest.raises(PursUnavailable):
+        fetch_receipt(RECEIPT_URL)
+    assert len(purs.calls) == 1
+    assert all(response.closed for response in purs.responses)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/Error/NotFound",
+        "/Error/ServiceUnavailableX",
+        "/v/Error/ServiceUnavailable",
+        "https://example.com/Error/ServiceUnavailable",
+    ],
+)
+def test_redirect_to_other_error_page_is_invalid_url(purs, location):
+    purs.set(FakeResponse(302, headers={"Location": location}))
+
+    with pytest.raises(InvalidReceiptUrl):
+        fetch_receipt(RECEIPT_URL)
+
+
 def test_too_many_redirects(purs):
     purs.set(FakeResponse(301, headers={"Location": "/v/?vl=QUJD"}))
 

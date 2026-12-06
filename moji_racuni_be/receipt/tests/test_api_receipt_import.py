@@ -158,6 +158,7 @@ def test_request_body_variants(regular_client, purs, data, format):
         pytest.param(FakeResponse.json_body({**purs_receipt(), "journal": "nepoznat format"}), 422, "PARSE_ERROR", id="nepoznat-zurnal"),
         pytest.param(FakeResponse(503), 502, "PURS_UNAVAILABLE", id="purs-503"),
         pytest.param(FakeResponse(429), 502, "PURS_UNAVAILABLE", id="purs-429"),
+        pytest.param(FakeResponse(302, headers={"Location": "https://suf.purs.gov.rs/Error/ServiceUnavailable"}), 502, "PURS_UNAVAILABLE", id="redirect-purs-ne-radi"),
         pytest.param(requests.exceptions.ConnectTimeout(), 502, "PURS_UNAVAILABLE", id="timeout"),
     ],
 )

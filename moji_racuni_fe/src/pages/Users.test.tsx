@@ -41,6 +41,7 @@ const ANA: User = {
 const renderUsers = (role: UserRole = "ADMIN") => {
   const auth: AuthContextValue = {
     user: { user_id: "1", username: "admin", role, exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

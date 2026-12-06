@@ -36,6 +36,13 @@ _CHUNK_SIZE = 64 * 1024
 #* vl je base64 (standardna azbuka: slova, cifre, '+', '/', '=' na kraju)
 _VL_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 
+#* Stranice greške na koje PURS preusmerava svaki zahtev kada ne radi (npr. /Error/ServiceUnavailable);
+#* ostale (npr. /Error/Forbidden za http:// link) znače da link nije ispravan
+_UNAVAILABLE_ERROR_PAGE = re.compile(
+    r"/Error/(ServiceUnavailable|InternalServerError|BadGateway|GatewayTimeout|TooManyRequests)/?",
+    re.IGNORECASE,
+)
+
 
 def normalize_receipt_url(url):
     """
@@ -89,7 +96,8 @@ def fetch_receipt(url):
     Preuzima račun kao JSON (dict; decimalni brojevi su Decimal).
 
     Greške: InvalidReceiptUrl (link nije PURS link ili ga PURS odbija), ReceiptNotAvailable (404),
-    PursUnavailable (mreža, timeout, 5xx, 429) i ReceiptParseError (odgovor nije JSON ili je prevelik).
+    PursUnavailable (mreža, timeout, 5xx, 429, preusmerenje na stranicu greške o nedostupnosti) i
+    ReceiptParseError (odgovor nije JSON ili je prevelik).
     """
     current_url = normalize_receipt_url(url)
     for _ in range(MAX_REDIRECTS + 1):
@@ -137,10 +145,19 @@ def _redirect_target(current_url, response):
     try:
         return normalize_receipt_url(urljoin(current_url, location))
     except InvalidReceiptUrl:
-        #* Npr. http://suf.purs.gov.rs/v/... -> /Error/Forbidden; ceo link se ne loguje (sadrži podatke računa)
+        #* Ceo link se ne loguje (sadrži podatke računa)
         target = urlsplit(urljoin(current_url, location))
+        if _is_unavailable_error_page(target):
+            logger.warning("PURS ne radi, preusmerava na %s", target.path)
+            raise PursUnavailable() from None
         logger.warning("PURS preusmerava van stranice računa: %s://%s%s", target.scheme, target.netloc, target.path)
         raise
+
+
+def _is_unavailable_error_page(target):
+    allowed_hosts = {allowed.lower() for allowed in settings.PURS_ALLOWED_HOSTS}
+    on_purs = (target.hostname or "").lower() in allowed_hosts
+    return on_purs and bool(_UNAVAILABLE_ERROR_PAGE.fullmatch(target.path))
 
 
 def _raise_for_status(status_code):

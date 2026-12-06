@@ -29,7 +29,7 @@ const LoginForm = ({
 
   const onSubmit = async (values: LoginValues) => {
     try {
-      // Uspešna prijava vodi na početnu stranu
+      // Posle uspešne prijave stranica /prijava preusmerava dalje
       await login(values);
     } catch (error) {
       // 401: ista poruka sa BE-a za nepostojeće ime i pogrešnu lozinku; 429: poruka sa vremenom čekanja

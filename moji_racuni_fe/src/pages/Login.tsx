@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import LoginForm from "@/components/auth/LoginForm";
 import RegistrationForm from "@/components/auth/RegistrationForm";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useAuthUser from "@/hooks/useAuthUser";
+import { getLoginRedirectPath, NEW_USER_STATE } from "@/lib/authNavigation";
 import Logo from "@/icons/logo/Logo_bg_color.svg";
 
 type AuthTab = "prijava" | "registracija";
@@ -28,13 +29,20 @@ const PanelHeading = ({
 
 const Login = () => {
   const { isAuthenticated } = useAuthUser();
+  const location = useLocation();
   const [tab, setTab] = useState<AuthTab>("prijava");
   // Prvo polje dobija fokus kada se strana otvori; pri promeni kartice fokus ostaje na kartici
   const [autoFocus, setAutoFocus] = useState(true);
   const [registeredUsername, setRegisteredUsername] = useState("");
 
+  // Jedino mesto koje preusmerava posle prijave: novi korisnik ide na početnu sa pozdravom, a ostali
+  // na stranicu sa koje su poslati na prijavu (ili na početnu)
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return tab === "registracija" || registeredUsername ? (
+      <Navigate to="/" replace state={NEW_USER_STATE} />
+    ) : (
+      <Navigate to={getLoginRedirectPath(location.state)} replace />
+    );
   }
 
   const changeTab = (value: AuthTab) => {

@@ -25,6 +25,8 @@ export const reportKeys = {
   lists: () => [...reportKeys.all, "list"] as const,
   list: (params: ReportFilterParams) =>
     [...reportKeys.lists(), params] as const,
+  // Pod lists(): osvežava ga svaka izmena koja osvežava liste (viđeno, odgovor, brisanje, nova prijava)
+  unseenCount: () => [...reportKeys.lists(), "unseen-count"] as const,
   details: () => [...reportKeys.all, "detail"] as const,
   detail: (id: number | null) => [...reportKeys.details(), id] as const,
   last: () => [...reportKeys.all, "last"] as const,

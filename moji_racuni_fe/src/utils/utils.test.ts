@@ -58,7 +58,11 @@ describe("formatCount", () => {
 describe("formatQuantity", () => {
   it.each([
     [1, "KOM", "1 kom"],
-    // Komadi su ceo broj
+    [2, "KOM", "2 kom"],
+    // Rinfuza označena kao komad zadržava decimale
+    [0.106, "KOM", "0,106 kom"],
+    [1.5, "KOM", "1,5 kom"],
+    // Najviše tri decimale, kao u bazi
     [2.0004, "KOM", "2 kom"],
     [1.884, "KG", "1,884 kg"],
     [0.5, "L", "0,5 l"],

@@ -97,14 +97,11 @@ const quantityFormat = new Intl.NumberFormat("sr-Latn-RS", {
 });
 
 /**
- * Količina stavke sa jedinicom mere, npr. "2 kom", "0,452 kg". Komadi su ceo broj, a mere (kg, l...)
- * imaju najviše tri decimale, kao u bazi.
+ * Količina stavke sa jedinicom mere, npr. "2 kom", "0,452 kg": najviše tri decimale, kao u bazi.
+ * I komadi mogu imati decimale (rinfuza koju prodavac označi kao komad, npr. "0,106 kom").
  */
-export const formatQuantity = (quantity: number, measurementUnit: string) => {
-  const value =
-    measurementUnit === "KOM" ? Math.round(quantity) : Number(quantity);
-  return `${quantityFormat.format(value)} ${measurementUnit.toLowerCase()}`;
-};
+export const formatQuantity = (quantity: number, measurementUnit: string) =>
+  `${quantityFormat.format(quantity)} ${measurementUnit.toLowerCase()}`;
 
 const amountFormat = new Intl.NumberFormat("sr-Latn-RS", {
   maximumFractionDigits: 2,

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -16,11 +17,20 @@ import type { JwtPayload, LoginInput, RegistrationInput } from "../types/api";
 
 export type AuthContextValue = {
   user: JwtPayload | null;
-  /** Prijava pa početna strana; baca ApiError (401 za pogrešne podatke, 429 za previše pokušaja). */
+  /**
+   * Korisnik se odjavio sam (ne zbog isteka sesije) i još se nije ponovo prijavio: /prijava se tada
+   * otvara bez stranice za povratak posle prijave.
+   */
+  loggedOut: boolean;
+  /**
+   * Prijava; dalje preusmerava stranica /prijava kada vidi prijavljenog korisnika.
+   * Baca ApiError (401 za pogrešne podatke, 429 za previše pokušaja).
+   */
   login: (input: LoginInput) => Promise<void>;
   /**
-   * Registracija pa prijava. Baca ApiError kada registracija ne uspe (400 sa greškama po poljima,
-   * 429); `loggedIn` je false kada je nalog napravljen, ali prijava posle toga nije uspela.
+   * Registracija pa prijava (preusmerava stranica /prijava). Baca ApiError kada registracija ne uspe
+   * (400 sa greškama po poljima, 429); `loggedIn` je false kada je nalog napravljen, ali prijava
+   * posle toga nije uspela.
    */
   register: (input: RegistrationInput) => Promise<{ loggedIn: boolean }>;
   logout: () => void;
@@ -34,14 +44,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   // Korisnik se menja zajedno sa tokenima (prijava, odjava, neuspešan refresh, drugi tab)
   const user = useSyncExternalStore(tokenStore.subscribe, tokenStore.getUser);
+  const [loggedOut, setLoggedOut] = useState(false);
+  // Prijava (i u drugom tabu) briše oznaku odjave
+  if (user && loggedOut) {
+    setLoggedOut(false);
+  }
 
-  const login = useCallback(
-    async (input: LoginInput) => {
-      tokenStore.setTokens(await obtainTokens(input));
-      navigate("/");
-    },
-    [navigate],
-  );
+  // Posle prijave se ne poziva navigate: korisnik se pojavljuje u renderu pre promene adrese, pa bi
+  // preusmerenje stranice /prijava (Navigate) ionako odredilo gde se ide
+  const login = useCallback(async (input: LoginInput) => {
+    tokenStore.setTokens(await obtainTokens(input));
+  }, []);
 
   const register = useCallback(
     async (input: RegistrationInput) => {
@@ -58,6 +71,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(() => {
     const refresh = tokenStore.getTokens()?.refresh;
+    // U istom renderu u kom korisnik nestaje, pa PrivateRoute ne pamti stranicu za povratak
+    setLoggedOut(true);
     tokenStore.clear();
     // Ishod se ne čeka: korisnik je odjavljen i ako poništavanje refresh tokena ne uspe
     if (refresh) {
@@ -67,8 +82,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [navigate]);
 
   const value = useMemo(
-    () => ({ user, login, register, logout }),
-    [user, login, register, logout],
+    () => ({ user, loggedOut, login, register, logout }),
+    [user, loggedOut, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

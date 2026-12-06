@@ -26,6 +26,7 @@ const user = (id: number): User => ({
 const renderMutation = () => {
   const auth: AuthContextValue = {
     user: { user_id: "1", username: "qa_admin", role: "ADMIN", exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

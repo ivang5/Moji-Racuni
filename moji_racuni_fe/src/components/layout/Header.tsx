@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,10 +32,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import useUnseenReportsCountQuery from "@/hooks/queries/useUnseenReportsCountQuery";
 import useAuth from "@/hooks/useAuth";
 import useAuthUser from "@/hooks/useAuthUser";
 import Logo from "@/icons/logo/Logo_bg_color.svg";
-import { capitalize } from "@/utils/utils";
+import { pluralize } from "@/lib/plural";
+import { capitalize, formatCount } from "@/utils/utils";
 
 type NavItem = {
   to: string;
@@ -59,11 +62,40 @@ const desktopLinkClass =
 const mobileLinkClass =
   "flex items-center gap-3 rounded-md px-3 py-2.5 text-base font-medium text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:text-foreground [&_svg]:size-5 [&_svg]:shrink-0 aria-[current=page]:[&_svg]:text-primary";
 
+const UNSEEN_RESPONSES_FORMS = {
+  one: "{n} nov odgovor",
+  few: "{n} nova odgovora",
+  other: "{n} novih odgovora",
+};
+
+/** Broj uz stavku menija; za čitač ekrana je u imenu stavke ("Moje prijave, 2 nova odgovora"). */
+const CountBadge = ({ count }: { count: number }) =>
+  count > 0 ? (
+    <Badge aria-hidden="true" className="ml-auto tabular-nums">
+      {formatCount(count)}
+    </Badge>
+  ) : null;
+
+/** Tačka na dugmetu koje otvara meni sa stavkom koja ima bedž (ime dugmeta kaže zašto). */
+const NotificationDot = () => (
+  <span
+    aria-hidden="true"
+    className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background"
+  />
+);
+
 const Header = () => {
   const { logout } = useAuth();
   const { username, isAdmin, isRegular } = useAuthUser();
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { data: unseenCount = 0 } = useUnseenReportsCountQuery(isRegular);
+  // Dodatak imenu stavke i dugmeta koje otvara meni, npr. ", 2 nova odgovora" (aria-label, jer
+  // sakriven tekst u flex stavci čitač ekrana odvaja razmakom: "Moje prijave , 2 ...")
+  const unseenSuffix =
+    unseenCount > 0
+      ? `, ${pluralize(unseenCount, UNSEEN_RESPONSES_FORMS)}`
+      : "";
 
   const items = NAV_ITEMS.filter((item) => isAdmin || !item.adminOnly);
   const displayName = capitalize(username);
@@ -72,7 +104,15 @@ const Header = () => {
   const userLinks = [
     { to: "/profil", label: "Profil", icon: UserRoundIcon },
     ...(isRegular
-      ? [{ to: "/prijave", label: "Moje prijave", icon: FlagIcon }]
+      ? [
+          {
+            to: "/prijave",
+            label: "Moje prijave",
+            icon: FlagIcon,
+            count: unseenCount,
+            ariaLabel: unseenSuffix ? `Moje prijave${unseenSuffix}` : undefined,
+          },
+        ]
       : []),
   ];
   const closeMobile = () => setMobileOpen(false);
@@ -112,7 +152,7 @@ const Header = () => {
               render={
                 <Button
                   variant="ghost"
-                  aria-label={`Korisnički meni: ${displayName}`}
+                  aria-label={`Korisnički meni: ${displayName}${unseenSuffix}`}
                   className={cn(
                     "font-medium",
                     profileActive && "bg-accent text-foreground",
@@ -120,17 +160,27 @@ const Header = () => {
                 />
               }
             >
-              <CircleUserRoundIcon data-icon="inline-start" />
+              <span className="relative flex">
+                <CircleUserRoundIcon data-icon="inline-start" />
+                {unseenCount > 0 && <NotificationDot />}
+              </span>
               <span className="max-w-48 truncate">{displayName}</span>
               <ChevronDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {userLinks.map(({ to, label, icon: Icon }) => (
-                <DropdownMenuItem key={to} render={<Link to={to} />}>
-                  <Icon />
-                  {label}
-                </DropdownMenuItem>
-              ))}
+              {userLinks.map(
+                ({ to, label, icon: Icon, count = 0, ariaLabel }) => (
+                  <DropdownMenuItem
+                    key={to}
+                    render={<Link to={to} />}
+                    aria-label={ariaLabel}
+                  >
+                    <Icon />
+                    {label}
+                    <CountBadge count={count} />
+                  </DropdownMenuItem>
+                ),
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={logout}>
                 <LogOutIcon />
@@ -146,12 +196,15 @@ const Header = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Otvori meni"
+                aria-label={`Otvori meni${unseenSuffix}`}
                 className="ml-auto lg:hidden"
               />
             }
           >
-            <MenuIcon className="size-6" />
+            <span className="relative flex">
+              <MenuIcon className="size-6" />
+              {unseenCount > 0 && <NotificationDot />}
+            </span>
           </SheetTrigger>
           <SheetContent side="right" className="w-72 gap-0">
             <SheetHeader className="border-b">
@@ -179,18 +232,22 @@ const Header = () => {
                 {displayName}
               </p>
               <ul className="flex flex-col gap-1">
-                {userLinks.map(({ to, label, icon: Icon }) => (
-                  <li key={to}>
-                    <NavLink
-                      to={to}
-                      className={mobileLinkClass}
-                      onClick={closeMobile}
-                    >
-                      <Icon aria-hidden="true" />
-                      {label}
-                    </NavLink>
-                  </li>
-                ))}
+                {userLinks.map(
+                  ({ to, label, icon: Icon, count = 0, ariaLabel }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        aria-label={ariaLabel}
+                        className={mobileLinkClass}
+                        onClick={closeMobile}
+                      >
+                        <Icon aria-hidden="true" />
+                        {label}
+                        <CountBadge count={count} />
+                      </NavLink>
+                    </li>
+                  ),
+                )}
                 <li>
                   <button
                     type="button"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CalendarRangeIcon } from "lucide-react";
 import type { DateRange as DayPickerRange } from "react-day-picker";
 import { srLatn } from "react-day-picker/locale";
@@ -24,7 +24,8 @@ type DateRangePickerProps = {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
   id?: string;
-  labelledBy?: string;
+  /** id oznake polja: ime dugmeta je tada oznaka sa izabranim periodom ("Period Ova godina"). */
+  labelId?: string;
   presets?: readonly DateRangePreset[];
   disabled?: boolean;
   align?: "start" | "center" | "end";
@@ -35,7 +36,7 @@ const DateRangePicker = ({
   value,
   onChange,
   id,
-  labelledBy,
+  labelId,
   presets = DATE_RANGE_PRESETS,
   disabled,
   align = "start",
@@ -44,6 +45,7 @@ const DateRangePicker = ({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayPickerRange | undefined>();
   const isDesktop = useIsDesktop();
+  const valueId = useId();
   const bounds = getCalendarBounds();
   const activePreset = findDateRangePreset(value, presets);
 
@@ -66,14 +68,14 @@ const DateRangePicker = ({
         render={
           <Button
             id={id}
-            aria-labelledby={labelledBy}
+            aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
             variant="outline"
             className={cn("w-full justify-start font-normal", className)}
           />
         }
       >
         <CalendarRangeIcon data-icon="inline-start" />
-        {formatDateRange(value, presets)}
+        <span id={valueId}>{formatDateRange(value, presets)}</span>
       </PopoverTrigger>
       <PopoverContent
         align={align}
