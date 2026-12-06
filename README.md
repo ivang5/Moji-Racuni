@@ -11,11 +11,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenca-MIT-blue" alt="Licenca: MIT"></a>
 </p>
 
-Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. Dovoljno je da link nalepite u aplikaciju, a ona sama preuzme prodavca, prodajno mesto i sve stavke sa računa, bez ručnog prepisivanja. Iz tih podataka pravi pregled potrošnje po periodima, prodavnicama i proizvodima.
+Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. Dovoljno je da QR kod skenirate kamerom u aplikaciji (ili nalepite link sa njega), a ona sama preuzme prodavca, prodajno mesto i sve stavke sa računa, bez ručnog prepisivanja. Iz tih podataka pravi pregled potrošnje po periodima, prodavnicama i proizvodima.
 
 ## Mogućnosti
 
-- **Uvoz računa jednim linkom** – podaci stižu direktno sa portala Poreske uprave, a isti račun ne može da se unese dvaput.
+- **Uvoz računa skeniranjem QR koda** – kamera telefona ili računara prepozna kod sa računa, a podaci stižu direktno sa portala Poreske uprave. Umesto skeniranja može da se nalepi link, a isti račun ne može da se unese dvaput.
 - **Računi i preduzeća** – pretraga, filteri po periodu i iznosu, sortiranje i detalji svakog računa sa stavkama.
 - **Statistika** – potrošnja i broj računa po satu, danu i mesecu, prodavnice u kojima se najviše troši i koje se najčešće posećuju, najskuplji kupljeni proizvodi, itd.
 - **PDF izveštaj** – statistika za izabrani period u jednom dokumentu.
@@ -83,6 +83,22 @@ Aplikacija je na http://localhost:3000. Običan nalog se pravi registracijom u a
 ### Pristup sa drugog uređaja (opciono)
 
 Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` (`moji_racuni_be/.env`). U `moji_racuni_fe/.env` postavite `VITE_API_BASE_URL=http://<IP>:8000` i ponovo pokrenite frontend. Aplikacija je tada na `http://<IP>:3000`.
+
+### Kamera na telefonu (opciono)
+
+Browser dozvoljava kameru samo preko HTTPS-a (ili na `localhost`-u), pa na `http://<IP>:3000` skeniranje ne radi i račun se dodaje lepljenjem linka. Za probu na telefonu u lokalnoj mreži potreban je [mkcert](https://github.com/FiloSottile/mkcert):
+
+1. Napravite sertifikat (iz `moji_racuni_fe/`; direktorijum `.cert/` se ne čuva u git-u):
+   ```bash
+   mkdir -p .cert
+   mkcert -cert-file .cert/cert.pem -key-file .cert/key.pem localhost 127.0.0.1 <IP>
+   ```
+2. Na telefon instalirajte lokalni CA, fajl `rootCA.pem` iz direktorijuma koji ispisuje `mkcert -CAROOT` (fajl `rootCA-key.pem` ne napušta računar):
+   - Android: Podešavanja → Bezbednost → Šifrovanje i akreditivi → Instaliraj sertifikat → CA sertifikat (putanja se razlikuje po proizvođaču);
+   - iOS: pošaljite fajl na telefon (AirDrop, mail), instalirajte profil, pa u Opšte → Informacije → Podešavanja poverenja sertifikata uključite potpuno poverenje.
+3. Pokrenite backend sa `DJANGO_SECURE_PROXY_SSL_HEADER=True` i IP adresom u `DJANGO_ALLOWED_HOSTS`, a frontend sa `npm run dev:https` (ili `npm run preview:https` za build). Aplikacija je na `https://<IP>:3000`. Frontend sam prosleđuje API zahteve backend-u na `http://127.0.0.1:8000`, pa `VITE_API_BASE_URL` tada nije potreban.
+
+Kada se IP adresa računara promeni, sertifikat se pravi ponovo.
 
 ## Testovi
 
