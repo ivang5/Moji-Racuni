@@ -2,5 +2,6 @@
 .mrenv
 tasks/
 backups/
+docs/
 .playwright-mcp/
 CLAUDE.local.md

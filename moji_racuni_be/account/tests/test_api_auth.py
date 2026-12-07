@@ -401,6 +401,32 @@ def test_login_is_throttled(api_client, regular_user, low_throttle_rates):
     assert correct.status_code == 429
 
 
+def test_login_throttle_ignores_forwarded_for_sent_by_client(api_client, regular_user, low_throttle_rates):
+    #* Bez proxy-ja ispred (podrazumevano) izmišljena adresa u X-Forwarded-For ne zaobilazi ograničenje
+    payload = {"username": "regular", "password": "pogresna"}
+    statuses = [
+        api_client.post("/api/token/", payload, format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{i}").status_code
+        for i in range(3)
+    ]
+
+    assert statuses == [401, 401, 429]
+
+
+def test_login_throttle_behind_proxies_uses_client_address(api_client, regular_user, low_throttle_rates, settings):
+    #* Dva proxy-ja dopisuju adrese: "<šta je klijent sam poslao>, <klijent>, <prvi proxy>"
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 2}
+    payload = {"username": "regular", "password": "pogresna"}
+
+    def login(forwarded_for):
+        return api_client.post("/api/token/", payload, format="json", HTTP_X_FORWARDED_FOR=forwarded_for).status_code
+
+    statuses = [login(f"10.0.0.{i}, 203.0.113.7, 172.18.0.2") for i in range(3)]
+
+    assert statuses == [401, 401, 429]
+    #* Drugi klijent iza istih proxy-ja ima svoje ograničenje
+    assert login("203.0.113.8, 172.18.0.2") == 401
+
+
 def test_token_refresh_is_throttled(api_client, low_throttle_rates):
     statuses = [
         api_client.post("/api/token/refresh/", {"refresh": "nije-token"}, format="json").status_code for _ in range(3)

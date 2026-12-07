@@ -2,10 +2,12 @@
 Testovi HTTP klijenta za PURS (receipt/services/purs/client.py): provera i normalizacija linka,
 mapiranje odgovora PURS-a na greške, redirect-i, ponovni pokušaj, limit veličine. Mreža se mock-uje.
 """
+import logging
 from decimal import Decimal
 
 import pytest
 import requests
+from urllib3.exceptions import MaxRetryError, NewConnectionError
 
 from receipt.services.purs import client
 from receipt.services.purs.client import fetch_receipt, normalize_receipt_url
@@ -247,6 +249,20 @@ def test_network_error_after_retry_means_purs_unavailable(purs):
     with pytest.raises(PursUnavailable):
         fetch_receipt(RECEIPT_URL)
     assert len(purs.calls) == 2
+
+
+def test_network_error_is_logged_without_receipt_link(purs, caplog):
+    #* urllib3 u poruku greške konekcije upisuje putanju zahteva, sa parametrom vl
+    reason = NewConnectionError(None, "Failed to establish a new connection: [Errno 111] Connection refused")
+    purs.set(requests.exceptions.ConnectionError(MaxRetryError(None, f"/v/?vl={VL}", reason)))
+
+    with caplog.at_level(logging.INFO, logger=client.__name__), pytest.raises(PursUnavailable):
+        fetch_receipt(RECEIPT_URL)
+
+    assert "Connection refused" in caplog.text
+    assert "/v/?[...]" in caplog.text
+    assert VL not in caplog.text
+    assert "vl=" not in caplog.text
 
 
 def test_other_request_errors_are_not_retried(purs):

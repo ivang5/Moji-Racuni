@@ -88,6 +88,15 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = _env_list('DJANGO_ALLOWED_HOSTS', ['localhost', '127.0.0.1', '0.0.0.0', 'testserver'])
 
+# Django admin: aplikacija ga ne koristi (ADMIN uloga radi kroz API), a njegova prijava nema ograničenje
+# broja pokušaja. Lokalno (DEBUG) je na /admin/; van DEBUG-a postoji samo kada je DJANGO_ADMIN_URL
+# postavljen na putanju (npr. "uprava-x7k2/"), npr. privremeno za hitnu izmenu podataka.
+ADMIN_URL = (os.getenv('DJANGO_ADMIN_URL') or '').strip().strip('/')
+if ADMIN_URL:
+    ADMIN_URL += '/'
+elif DEBUG:
+    ADMIN_URL = 'admin/'
+
 
 # Application definition
 
@@ -123,9 +132,12 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    # Van DEBUG-a samo JSON, bez DRF-ove HTML stranice za pregled API-ja (browsable API)
+    **({} if DEBUG else {'DEFAULT_RENDERER_CLASSES': ('rest_framework.renderers.JSONRenderer',)}),
     # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka,
     # uvoz računa, koji šalje zahtev PURS-u).
-    # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa treba deljeni keš.
+    # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa (GUNICORN_WORKERS > 1)
+    # treba deljeni keš.
     'DEFAULT_THROTTLE_CLASSES': (
         'rest_framework.throttling.ScopedRateThrottle',
     ),
@@ -136,6 +148,11 @@ REST_FRAMEWORK = {
         'password': os.getenv('THROTTLE_PASSWORD_RATE', '10/hour'),
         'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
+    # Klijent bez prijave (prijava, refresh, registracija) se prepoznaje po IP adresi. 0 = adresa TCP
+    # konekcije (REMOTE_ADDR); X-Forwarded-For se tada ne čita, jer ga klijent može sam napisati i tako
+    # zaobići ograničenje. Iza reverse proxy-ja: broj proxy-ja koji dopisuju adresu u X-Forwarded-For
+    # (adresa klijenta je N-ta zdesna; ono što je klijent sam poslao ostaje levo od nje).
+    'NUM_PROXIES': _env_int('THROTTLE_NUM_PROXIES', 0),
 }
 
 # OpenAPI šema: /api/schema/ (van DEBUG-a samo za prijavljene), Swagger UI samo u DEBUG-u
@@ -151,8 +168,9 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
 }
 
+# Logoi preduzeća. U produkciji ih servira reverse proxy iz istog direktorijuma (volume), ne Django.
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = Path(os.getenv('DJANGO_MEDIA_ROOT') or BASE_DIR / 'media')
 
 # Ograničenja zahteva: telo bez fajlova (JSON, polja forme) najviše 1 MB, najviše 5 fajlova po zahtevu.
 # Veličina slike preduzeća se proverava posebno (COMPANY_IMAGE_MAX_SIZE).
@@ -189,6 +207,8 @@ SIMPLE_JWT = {
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Statika (/static/, samo Django admin) iz STATIC_ROOT, sa kompresijom i dugim keširanjem
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -290,6 +310,20 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/stable/howto/static-files/
 
 STATIC_URL = 'static/'
+# collectstatic kopira statiku ovde (u produkciji pri pravljenju slike), a WhiteNoise je odatle servira.
+# Aplikaciji (API) statika nije potrebna; koristi je samo Django admin.
+STATIC_ROOT = Path(os.getenv('DJANGO_STATIC_ROOT') or BASE_DIR / 'staticfiles')
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    # Imena fajlova sa hash-om sadržaja (browser ih kešira trajno) i unapred kompresovane kopije.
+    # Van DEBUG-a {% static %} traži manifest, pa admin radi tek posle collectstatic.
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/stable/ref/settings/#default-auto-field
@@ -304,6 +338,8 @@ AUTH_USER_MODEL = "account.User"
 # Uključiti tek kada aplikacija radi iza HTTPS-a.
 _https_enabled = _env_bool('DJANGO_HTTPS', False)
 SECURE_SSL_REDIRECT = _https_enabled
+# Provera rada se poziva i iznutra (Docker healthcheck direktno na aplikacioni server, preko http-a)
+SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
 SESSION_COOKIE_SECURE = _https_enabled
 CSRF_COOKIE_SECURE = _https_enabled
 # HSTS se u browser-u pamti i posle isključivanja, pa se uključuje posebno i tek kada HTTPS sigurno radi.
@@ -312,13 +348,16 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool('DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAIN
 # Samo iza reverse proxy-ja koji uvek postavlja X-Forwarded-Proto (inače klijent može da ga lažira).
 if _env_bool('DJANGO_SECURE_PROXY_SSL_HEADER', False):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Origin-i (npr. https://moj-domen.rs) sa kojih se šalju forme Django admina, kada se adresa koju vidi
+# browser ne poklapa sa Host zaglavljem koje stiže do Django-a. API (JWT u zaglavlju) CSRF ne koristi.
+CSRF_TRUSTED_ORIGINS = _env_list('DJANGO_CSRF_TRUSTED_ORIGINS', [])
 
 
-# Logovanje: upozorenja i greške (uključujući 5xx sa stack trace-om) idu u konzolu, a ako je
-# postavljen DJANGO_LOG_FILE, i u fajl (rotira se na 5 MB, čuvaju se 3 stara fajla). U DEBUG-u
-# Django beleži i INFO (kao podrazumevano), a biblioteke samo upozorenja. Logger "django.server"
-# (zahtevi koje ispisuje runserver) se navodi eksplicitno, jer bi ga podešavanje "django" logger-a
-# inače prebacilo na isti nivo i handler.
+# Logovanje: upozorenja i greške (uključujući 5xx sa stack trace-om) idu na stdout (u Docker-u ih
+# skuplja Docker), a ako je postavljen DJANGO_LOG_FILE, i u fajl (rotira se na 5 MB, čuvaju se 3 stara
+# fajla). U DEBUG-u Django beleži i INFO (kao podrazumevano), a biblioteke samo upozorenja. Logger
+# "django.server" (zahtevi koje ispisuje runserver) se navodi eksplicitno, jer bi ga podešavanje
+# "django" logger-a inače prebacilo na isti nivo i handler.
 _LOG_LEVEL = os.getenv('DJANGO_LOG_LEVEL') or 'WARNING'
 _DJANGO_LOG_LEVEL = os.getenv('DJANGO_LOG_LEVEL') or ('INFO' if DEBUG else 'WARNING')
 _LOG_HANDLERS = ['console']
@@ -339,6 +378,7 @@ LOGGING = {
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
+            'stream': 'ext://sys.stdout',
             'formatter': 'standard',
         },
         'django.server': {
@@ -379,6 +419,9 @@ if os.getenv('DJANGO_LOG_FILE'):
 PURS_ALLOWED_HOSTS = _env_list('PURS_ALLOWED_HOSTS', ['suf.purs.gov.rs'])
 
 
+# CORS treba samo kada FE i API nisu na istoj adresi (lokalni razvoj: FE na :3000, API na :8000). U
+# produkciji je API iza istog domena (/api/ preko reverse proxy-ja), pa van DEBUG-a podrazumevano nijedan
+# drugi origin nema pristup.
 CORS_ALLOW_ALL_ORIGINS = _env_bool('CORS_ALLOW_ALL_ORIGINS', False)
 
 CORS_ALLOWED_ORIGINS = _env_list(
@@ -386,5 +429,5 @@ CORS_ALLOWED_ORIGINS = _env_list(
     [
         'http://localhost:3000',
         'http://127.0.0.1:3000',
-    ]
+    ] if DEBUG else [],
 )

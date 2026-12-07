@@ -36,6 +36,9 @@ _CHUNK_SIZE = 64 * 1024
 #* vl je base64 (standardna azbuka: slova, cifre, '+', '/', '=' na kraju)
 _VL_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 
+#* Upitni deo adrese u tekstu greške (do razmaka, navodnika ili zagrade)
+_QUERY_IN_TEXT = re.compile(r"\?[^\s'\"()]*")
+
 #* Stranice greške na koje PURS preusmerava svaki zahtev kada ne radi (npr. /Error/ServiceUnavailable);
 #* ostale (npr. /Error/Forbidden za http:// link) znače da link nije ispravan
 _UNAVAILABLE_ERROR_PAGE = re.compile(
@@ -127,14 +130,22 @@ def _get(url):
             )
         except (requests.ConnectionError, requests.Timeout) as e:
             if attempt == 1:
-                logger.info("Zahtev ka PURS-u nije uspeo, ponovni pokušaj: %r", e)
+                logger.info("Zahtev ka PURS-u nije uspeo, ponovni pokušaj: %s", _log_safe(e))
                 time.sleep(RETRY_DELAY_SECONDS)
                 continue
-            logger.warning("Zahtev ka PURS-u nije uspeo ni posle ponovnog pokušaja: %r", e)
+            logger.warning("Zahtev ka PURS-u nije uspeo ni posle ponovnog pokušaja: %s", _log_safe(e))
             raise PursUnavailable() from e
         except requests.RequestException as e:
-            logger.warning("Zahtev ka PURS-u nije uspeo: %r", e)
+            logger.warning("Zahtev ka PURS-u nije uspeo: %s", _log_safe(e))
             raise PursUnavailable() from e
+
+
+def _log_safe(error):
+    """
+    repr greške za log, bez upitnog dela adrese: poruke urllib3 (npr. "Max retries exceeded with url:
+    /v/?vl=...") sadrže link računa, a on se ne upisuje u log.
+    """
+    return _QUERY_IN_TEXT.sub("?[...]", repr(error))
 
 
 def _redirect_target(current_url, response):
@@ -190,7 +201,7 @@ def _read_body(response):
                 raise ReceiptParseError()
             chunks.append(chunk)
     except requests.RequestException as e:
-        logger.warning("Čitanje odgovora PURS-a nije uspelo: %r", e)
+        logger.warning("Čitanje odgovora PURS-a nije uspelo: %s", _log_safe(e))
         raise PursUnavailable() from e
     return b"".join(chunks)
 

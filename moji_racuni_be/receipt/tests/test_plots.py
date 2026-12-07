@@ -4,11 +4,13 @@ istovremenih zahteva. Upiti se mock-uju (baza se ne koristi), a DPI se smanjuje 
 """
 import base64
 import datetime as dt
+import gc
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from matplotlib.figure import Figure
 
 from receipt.services import plots
 
@@ -56,6 +58,20 @@ def test_plots_are_png_images_and_nothing_is_written_to_disk(monkeypatch, tmp_pa
     for image in result.values():
         assert base64.b64decode(image).startswith(b"\x89PNG\r\n\x1a\n")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_figures_are_released_right_after_rendering():
+    #* Figura i canvas se međusobno referenciraju; bez gc.collect() bi ostali u memoriji do sledećeg
+    #* prolaza garbage collector-a (u produkciji, sa 400 DPI, ~150 MB po zahtevu)
+    gc.disable()
+    try:
+        _plots(1)
+        #* type() umesto isinstance(): među objektima mogu biti weakref proxy-ji ka uništenim objektima
+        alive = [obj for obj in gc.get_objects() if issubclass(type(obj), Figure)]
+    finally:
+        gc.enable()
+
+    assert alive == []
 
 
 def test_concurrent_requests_get_their_own_plots():

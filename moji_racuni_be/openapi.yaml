@@ -260,6 +260,22 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/health/:
+    get:
+      operationId: health_retrieve
+      description: 'Aplikacija radi i baza odgovara. Greška: DATABASE_UNAVAILABLE
+        (503).'
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
   /api/receipts/:
     get:
       operationId: receipts_list
@@ -1382,6 +1398,14 @@ components:
       - municipality
       - name
       - place
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Uvek "ok" (kada baza ne odgovara, odgovor je greška 503).
+      required:
+      - status
     Item:
       type: object
       properties:

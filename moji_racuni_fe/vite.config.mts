@@ -56,8 +56,16 @@ export default defineConfig(({ command, mode, isPreview }) => {
     ? { "/api": backendProxy(proxyTarget), "/media": backendProxy(proxyTarget) }
     : undefined;
 
-  // The preview server only serves an existing build, so the variable is irrelevant there.
-  if (!isPreview && !isHttps && mode !== "test" && !env.VITE_API_BASE_URL) {
+  // Only the dev server warns: a production build leaves the variable empty on
+  // purpose (the reverse proxy serves the app and forwards /api and /media on
+  // the same origin), and the preview server only serves an existing build.
+  if (
+    command === "serve" &&
+    !isPreview &&
+    !isHttps &&
+    mode !== "test" &&
+    !env.VITE_API_BASE_URL
+  ) {
     console.warn(
       "VITE_API_BASE_URL nije podešen (vidi .env.example); API zahtevi idu na adresu sa koje je aplikacija učitana.",
     );

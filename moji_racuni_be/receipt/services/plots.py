@@ -7,6 +7,7 @@ zahtevi različitih korisnika ne mešaju. Matplotlib ipak nije garantovano threa
 fontova i teksta), pa se crtanje dodatno izvršava pod lock-om.
 """
 import base64
+import gc
 import math
 import threading
 from io import BytesIO
@@ -190,4 +191,8 @@ def build_statistics_plots(user, period):
         "items": lambda: _items_figure(item_labels, item_values),
     }
     with _RENDER_LOCK:
-        return {name: _to_base64_png(make_figure()) for name, make_figure in figures.items()}
+        images = {name: _to_base64_png(make_figure()) for name, make_figure in figures.items()}
+        #* Figura i njen canvas se međusobno referenciraju, pa ih oslobađa tek garbage collector, a
+        #* slike od 400 DPI zauzimaju ~150 MB; bez ovoga proces ih drži do sledećeg prolaza GC-a.
+        gc.collect()
+    return images
