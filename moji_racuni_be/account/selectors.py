@@ -1,7 +1,8 @@
 """
-Lista korisnika za administratora (GET /api/users/).
+Lista korisnika za administratora (GET /api/users/) i provera zauzetosti email adrese.
 """
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from account.models import User
 from moji_racuni_be.listing import ordering, search
@@ -31,3 +32,14 @@ def filter_users(params):
         users = users.filter(USER_STATUSES[params["status"]])
     users = search(users, params.get("q"), text=("username", "email"), exact=("id",))
     return users.order_by(*ordering(params["sort"], USER_SORT_COLUMNS))
+
+
+def email_taken(email, exclude=None):
+    """
+    Da li drugi nalog (osim `exclude`) već koristi adresu. Email je jedinstven bez obzira na velika i
+    mala slova; LOWER() to obezbeđuje nezavisno od collation-a kolone.
+    """
+    users = User.objects.annotate(email_lower=Lower("email")).filter(email_lower=email.lower())
+    if exclude is not None:
+        users = users.exclude(pk=exclude.pk)
+    return users.exists()

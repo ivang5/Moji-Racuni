@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/common/LoadingState";
 import PageContainer from "@/components/layout/PageContainer";
 import PageHeader from "@/components/layout/PageHeader";
 import PasswordChangeDialog from "@/components/profile/PasswordChangeDialog";
+import PendingEmailNotice from "@/components/profile/PendingEmailNotice";
 import ProfileInfoDialog from "@/components/profile/ProfileInfoDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -60,10 +61,11 @@ const Profile = () => {
           <CardHeader>
             <CardTitle className="text-lg">Podaci naloga</CardTitle>
             <CardDescription>
-              Korisničko ime i email možete promeniti u bilo kom trenutku.
+              Korisničko ime i email možete promeniti u bilo kom trenutku; nova
+              email adresa važi kada je potvrdite.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
             <dl className="grid gap-4 sm:grid-cols-2">
               <ProfileDetail label="Korisničko ime">
                 {user.username}
@@ -76,6 +78,7 @@ const Profile = () => {
                 <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
               </ProfileDetail>
             </dl>
+            {user.pendingEmail && <PendingEmailNotice user={user} />}
           </CardContent>
           <CardFooter className="flex-wrap gap-2">
             <Button onClick={() => setDialog("info")}>

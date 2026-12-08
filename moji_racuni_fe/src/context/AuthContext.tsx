@@ -13,7 +13,12 @@ import {
   obtainTokens,
   registerUser,
 } from "../services/authService";
-import type { JwtPayload, LoginInput, RegistrationInput } from "../types/api";
+import type {
+  JwtPayload,
+  LoginInput,
+  RegistrationInput,
+  RegistrationResult,
+} from "../types/api";
 
 export type AuthContextValue = {
   user: JwtPayload | null;
@@ -24,15 +29,15 @@ export type AuthContextValue = {
   loggedOut: boolean;
   /**
    * Prijava; dalje preusmerava stranica /prijava kada vidi prijavljenog korisnika.
-   * Baca ApiError (401 za pogrešne podatke, 429 za previše pokušaja).
+   * Baca ApiError (401 za pogrešne podatke, 403 EMAIL_NOT_VERIFIED za nepotvrđenu email adresu uz
+   * tačnu lozinku, 429 za previše pokušaja).
    */
   login: (input: LoginInput) => Promise<void>;
   /**
-   * Registracija pa prijava (preusmerava stranica /prijava). Baca ApiError kada registracija ne uspe
-   * (400 sa greškama po poljima, 429); `loggedIn` je false kada je nalog napravljen, ali prijava
-   * posle toga nije uspela.
+   * Registracija: nalog sa nepotvrđenom email adresom, bez prijave (prijava je moguća posle potvrde
+   * linkom iz email-a). Baca ApiError kada registracija ne uspe (400 sa greškama po poljima, 429).
    */
-  register: (input: RegistrationInput) => Promise<{ loggedIn: boolean }>;
+  register: (input: RegistrationInput) => Promise<RegistrationResult>;
   logout: () => void;
 };
 
@@ -57,16 +62,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const register = useCallback(
-    async (input: RegistrationInput) => {
-      await registerUser(input);
-      try {
-        await login({ username: input.username, password: input.password });
-      } catch {
-        return { loggedIn: false };
-      }
-      return { loggedIn: true };
-    },
-    [login],
+    (input: RegistrationInput) => registerUser(input),
+    [],
   );
 
   const logout = useCallback(() => {

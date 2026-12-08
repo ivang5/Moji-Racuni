@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if change %}Potvrdite novu email adresu{% else %}Potvrdite email adresu{% endif %}</title>
+  </head>
+  <body style="margin:0;padding:24px 12px;background-color:#f6f6f6;color:#101210;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
+    <div style="max-width:520px;margin:0 auto;padding:32px 24px;background-color:#ffffff;border-radius:10px;">
+      <p style="margin:0 0 24px;font-size:20px;font-weight:bold;color:#087f3c;">Moji Računi</p>
+      <p style="margin:0 0 16px;">Zdravo, {{ username }}!</p>
+      <p style="margin:0 0 24px;">
+        {% if change %}
+          Zatražili ste promenu email adrese naloga u aplikaciji Moji Računi. Novu adresu potvrdite klikom na dugme.
+        {% else %}
+          Hvala što ste se registrovali u aplikaciji Moji Računi. Potvrdite email adresu klikom na dugme.
+        {% endif %}
+      </p>
+      <p style="margin:0 0 24px;">
+        <a href="{{ url }}" style="display:inline-block;padding:12px 24px;background-color:#087f3c;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:8px;">{% if change %}Potvrdi novu adresu{% else %}Potvrdi email adresu{% endif %}</a>
+      </p>
+      <p style="margin:0 0 16px;">
+        Link važi do {{ expires_at|date:"d.m.Y. \u H:i" }}.
+        {% if change %}Dok ne potvrdite novu adresu, nalog koristi dosadašnju.{% else %}Posle potvrde možete da se prijavite.{% endif %}
+      </p>
+      <p style="margin:0 0 16px;font-size:14px;color:#5f635f;">
+        Ako dugme ne radi, otvorite ovaj link:<br>
+        <a href="{{ url }}" style="color:#087f3c;word-break:break-all;">{{ url }}</a>
+      </p>
+      <p style="margin:0;font-size:14px;color:#5f635f;">
+        Ako niste vi {% if change %}zatražili promenu{% else %}napravili nalog{% endif %}, zanemarite ovu poruku.
+      </p>
+    </div>
+  </body>
+</html>

@@ -227,17 +227,22 @@ def test_registration_creates_regular_user(api_client):
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"id", "username", "email", "role", "date_joined", "is_active"}
+    assert set(body) == {
+        "id", "username", "email", "role", "date_joined", "is_active", "emailVerified", "pendingEmail",
+        "verificationEmailSent",
+    }
     assert body["username"] == "novi"
     assert body["email"] == "novi@example.com"
     assert body["role"] == "REGULAR"
     assert body["is_active"] is True
+    assert (body["emailVerified"], body["pendingEmail"], body["verificationEmailSent"]) == (False, "", True)
     user = User.objects.get(username="novi")
     assert user.check_password("Nova-lozinka-123")
     assert not user.is_superuser and not user.is_staff
-    #* Nov korisnik može odmah da se prijavi (FE posle registracije automatski prijavljuje korisnika)
+    #* Ranije je nov korisnik mogao odmah da se prijavi; sada tek posle potvrde email adrese
     login = api_client.post("/api/token/", {"username": "novi", "password": "Nova-lozinka-123"}, format="json")
-    assert login.status_code == 200
+    assert login.status_code == 403
+    assert login.json()["code"] == "EMAIL_NOT_VERIFIED"
 
 
 def test_registration_cannot_create_admin_via_role_field(api_client):
@@ -283,6 +288,16 @@ def test_registration_ignores_client_supplied_is_active(api_client):
 
     assert response.status_code == 201
     assert User.objects.get(username="novi").is_active is True
+
+
+def test_registration_ignores_client_supplied_email_verification(api_client):
+    payload = _registration_payload(emailVerified=True, pendingEmail="drugi@example.com")
+
+    response = api_client.post("/api/users/", payload, format="json")
+
+    assert response.status_code == 201
+    user = User.objects.get(username="novi")
+    assert (user.emailVerified, user.pendingEmail) == (False, "")
 
 
 def test_registration_ignores_client_supplied_date_joined(api_client):

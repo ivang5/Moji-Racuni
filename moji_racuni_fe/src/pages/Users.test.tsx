@@ -28,6 +28,8 @@ const MARKO: User = {
   role: "REGULAR",
   date_joined: "2026-12-01T10:00:00+01:00",
   is_active: true,
+  emailVerified: true,
+  pendingEmail: "",
 };
 const ANA: User = {
   id: 9,
@@ -36,6 +38,8 @@ const ANA: User = {
   role: "REGULAR",
   date_joined: "2026-11-28T23:30:00+01:00",
   is_active: false,
+  emailVerified: true,
+  pendingEmail: "",
 };
 
 const renderUsers = (role: UserRole = "ADMIN") => {
@@ -93,6 +97,22 @@ describe("Korisnici", () => {
     expect(rows[2]).toHaveTextContent("Blokiran");
     expect(await statusSwitch("marko")).toBeChecked();
     expect(await statusSwitch("ana")).not.toBeChecked();
+    expect(screen.queryByText("Email nije potvrđen")).not.toBeInTheDocument();
+  });
+
+  it("korisnik sa nepotvrđenom email adresom ima oznaku", async () => {
+    vi.mocked(filterUsers).mockResolvedValue({
+      results: [{ ...MARKO, emailVerified: false }],
+      page: 1,
+      pageCount: 1,
+      count: 1,
+    });
+    renderUsers();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
+      "Email nije potvrđen",
+    );
   });
 
   it("blokiranje traži potvrdu i šalje is_active: false", async () => {

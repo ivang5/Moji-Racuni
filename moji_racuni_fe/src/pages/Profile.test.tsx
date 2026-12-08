@@ -39,6 +39,8 @@ const makeUser = (overrides: Partial<User> = {}): User => ({
   role: "REGULAR",
   date_joined: "2026-01-15T00:30:00+01:00",
   is_active: true,
+  emailVerified: true,
+  pendingEmail: "",
   ...overrides,
 });
 
@@ -183,6 +185,50 @@ describe("Profil: izmena podataka", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("nova email adresa čeka potvrdu: poruka kaže gde je poslat link", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUser).mockResolvedValue(
+      makeUser({ pendingEmail: "novo@example.com" }),
+    );
+    renderProfile();
+
+    const dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    const email = within(dialog).getByLabelText("Email");
+    expect(email).toHaveAccessibleDescription(
+      "Nova adresa važi kada je potvrdite linkom koji ćemo poslati na nju.",
+    );
+    type("Email", "novo@example.com");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Poslali smo link za potvrdu na novo@example.com. Email će se promeniti kada ga otvorite.",
+      ),
+    );
+  });
+
+  it("neuspelo slanje linka: poruka sa BE-a ispod forme, dijalog ostaje otvoren", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(updateUser).mockRejectedValue(
+      new ApiError("Service unavailable", {
+        code: "EMAIL_UNAVAILABLE",
+        status: 503,
+        detail:
+          "Slanje email-a trenutno ne radi, pokušajte ponovo za nekoliko minuta.",
+      }),
+    );
+    renderProfile();
+
+    const dialog = await openDialog("Izmeni podatke", "Izmena podataka");
+    type("Email", "novo@example.com");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Slanje email-a trenutno ne radi",
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("odustajanje vraća sačuvane vrednosti", async () => {
     vi.mocked(getUser).mockResolvedValue(makeUser());
     renderProfile();
@@ -283,6 +329,87 @@ describe("Profil: promena lozinke", () => {
       expect(
         screen.queryByRole("dialog", { name: "Promena lozinke" }),
       ).not.toBeInTheDocument(),
+    );
+  });
+});
+
+describe("Profil: nova email adresa čeka potvrdu", () => {
+  const pending = () => makeUser({ pendingEmail: "novo@example.com" });
+
+  it("prikazuje novu adresu; trenutna adresa ostaje u podacima naloga", async () => {
+    vi.mocked(getUser).mockResolvedValue(pending());
+    renderProfile();
+
+    expect(
+      await screen.findByText("Nova email adresa čeka potvrdu"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("novo@example.com")).toBeInTheDocument();
+    expect(screen.getAllByRole("definition")[1]).toHaveTextContent(
+      "qa@example.com",
+    );
+    // Trajno stanje naloga se ne najavljuje kao upozorenje pri otvaranju stranice
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("„Pošalji link ponovo” šalje istu novu adresu", async () => {
+    vi.mocked(getUser).mockResolvedValue(pending());
+    vi.mocked(updateUser).mockResolvedValue(pending());
+    renderProfile();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pošalji link ponovo" }),
+    );
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Poslali smo nov link na novo@example.com.",
+      ),
+    );
+    expect(updateUser).toHaveBeenCalledWith(7, {
+      username: "qa_korisnik",
+      email: "novo@example.com",
+    });
+  });
+
+  it("„Otkaži izmenu” šalje trenutnu adresu", async () => {
+    vi.mocked(getUser).mockResolvedValue(pending());
+    vi.mocked(updateUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Otkaži izmenu" }),
+    );
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Izmena email adrese je otkazana.",
+      ),
+    );
+    expect(updateUser).toHaveBeenCalledWith(7, {
+      username: "qa_korisnik",
+      email: "qa@example.com",
+    });
+  });
+
+  it("greška: poruka sa BE-a", async () => {
+    vi.mocked(getUser).mockResolvedValue(pending());
+    vi.mocked(updateUser).mockRejectedValue(
+      new ApiError("Throttled", {
+        code: "THROTTLED",
+        status: 429,
+        detail: "Previše zahteva, pokušajte ponovo za 60 s.",
+      }),
+    );
+    renderProfile();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pošalji link ponovo" }),
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Previše zahteva, pokušajte ponovo za 60 s.",
+      ),
     );
   });
 });

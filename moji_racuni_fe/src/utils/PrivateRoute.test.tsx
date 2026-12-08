@@ -1,18 +1,27 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { queryClient } from "@/api/queryClient";
 import { tokenStore } from "@/api/tokenStore";
 import { AuthProvider } from "@/context/AuthContext";
 import useAuth from "@/hooks/useAuth";
 import { isNewUserState } from "@/lib/authNavigation";
+import EmailVerification from "@/pages/EmailVerification";
 import Login from "@/pages/Login";
-import { obtainTokens, registerUser } from "@/services/authService";
+import {
+  obtainTokens,
+  registerUser,
+  verifyEmail,
+} from "@/services/authService";
 import PrivateRoute from "@/utils/PrivateRoute";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/services/authService", () => ({
   obtainTokens: vi.fn(),
   registerUser: vi.fn(),
+  verifyEmail: vi.fn(),
+  resendVerificationEmail: vi.fn().mockResolvedValue(null),
   blacklistRefreshToken: vi.fn().mockResolvedValue(null),
 }));
 
@@ -52,18 +61,22 @@ const ProtectedPage = () => {
   );
 };
 
+// Isti QueryClient kao u aplikaciji: promena korisnika ga briše (tokenStore)
 const renderApp = (entry: string) =>
   render(
-    <MemoryRouter initialEntries={[entry]}>
-      <AuthProvider>
-        <Routes>
-          <Route element={<PrivateRoute />}>
-            <Route path="*" element={<ProtectedPage />} />
-          </Route>
-          <Route path="prijava" element={<Login />} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[entry]}>
+        <AuthProvider>
+          <Routes>
+            <Route element={<PrivateRoute />}>
+              <Route path="*" element={<ProtectedPage />} />
+            </Route>
+            <Route path="prijava" element={<Login />} />
+            <Route path="potvrda-emaila" element={<EmailVerification />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const type = (label: string, value: string) =>
@@ -121,11 +134,12 @@ describe("Povratak posle prijave", () => {
     expect(await screen.findByText("Stranica /")).toBeInTheDocument();
   });
 
-  it("registracija vodi na početnu stranu sa pozdravom za novog korisnika", async () => {
+  it("registracija ne prijavljuje korisnika: ostaje na prijavi i traži potvrdu email-a", async () => {
     vi.mocked(registerUser).mockResolvedValue({
       id: 9,
       email: "qa@example.com",
       username: "qa_novi",
+      verificationEmailSent: true,
     } as Awaited<ReturnType<typeof registerUser>>);
     renderApp("/statistika");
     await screen.findByRole("heading", { name: "Prijavite se na svoj nalog" });
@@ -137,8 +151,31 @@ describe("Povratak posle prijave", () => {
     type("Ponovite lozinku", "QaLozinka-2026");
     fireEvent.click(screen.getByRole("button", { name: "Registruj se" }));
 
+    expect(
+      await screen.findByRole("heading", { name: "Proverite email" }),
+    ).toBeInTheDocument();
+    expect(obtainTokens).not.toHaveBeenCalled();
+    expect(tokenStore.getTokens()).toBeNull();
+  });
+
+  it("prijava posle potvrde email-a vodi na početnu stranu sa pozdravom za novog korisnika", async () => {
+    vi.mocked(verifyEmail).mockResolvedValue({
+      username: "qa_novi",
+      email: "qa@example.com",
+      result: "verified",
+    });
+    vi.mocked(obtainTokens).mockResolvedValue(tokens("qa_novi"));
+    renderApp("/potvrda-emaila?token=potpisan-token");
+
+    await screen.findByRole("heading", { name: "Email adresa je potvrđena" });
+    expect(screen.getByLabelText("Korisničko ime")).toHaveValue("qa_novi");
+    type("Lozinka", "QaLozinka-2026");
+    fireEvent.click(screen.getByRole("button", { name: "Prijavi se" }));
+
+    // Prijava briše keš upita, a rezultat potvrde ostaje (token se ne šalje ponovo)
     expect(await screen.findByText("Stranica /")).toBeInTheDocument();
     expect(screen.getByText("Novi korisnik")).toBeInTheDocument();
+    expect(verifyEmail).toHaveBeenCalledTimes(1);
   });
 
   it("prijavljen korisnik koji otvori /prijava ide na početnu stranu", async () => {

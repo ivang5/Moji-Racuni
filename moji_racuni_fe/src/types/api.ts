@@ -29,6 +29,12 @@ export interface JwtPayload {
 
 export type LoginInput = Schemas["MyTokenObtainPairRequest"];
 export type RegistrationInput = Schemas["RegistrationRequest"];
+/** Napravljen nalog (još bez prijave); verificationEmailSent false = link nije poslat. */
+export type RegistrationResult = Schemas["RegistrationResult"];
+export type EmailVerificationResult = Schemas["EmailVerificationResult"];
+/** Email adresa ili korisničko ime naloga (tačno jedno). */
+export type EmailVerificationResendInput =
+  Schemas["EmailVerificationResendRequest"];
 
 // --- Korisnici ---
 

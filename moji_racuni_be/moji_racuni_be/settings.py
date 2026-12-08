@@ -17,7 +17,8 @@ from django.core.exceptions import ImproperlyConfigured
 
 def _env_bool(name, default=False):
     value = os.getenv(name)
-    if value is None:
+    #* Prazna vrednost (npr. "SMTP_USE_TLS=" u .env) znači podrazumevano, kao i kod brojeva
+    if value is None or not value.strip():
         return default
     return value.strip().lower() in ["1", "true", "yes", "on"]
 
@@ -135,7 +136,8 @@ REST_FRAMEWORK = {
     # Van DEBUG-a samo JSON, bez DRF-ove HTML stranice za pregled API-ja (browsable API)
     **({} if DEBUG else {'DEFAULT_RENDERER_CLASSES': ('rest_framework.renderers.JSONRenderer',)}),
     # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka,
-    # uvoz računa, koji šalje zahtev PURS-u).
+    # potvrda email-a i ponovno slanje linka, uvoz računa, koji šalje zahtev PURS-u) i izmenu email-a
+    # na Profilu (EmailChangeThrottle).
     # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa (GUNICORN_WORKERS > 1)
     # treba deljeni keš.
     'DEFAULT_THROTTLE_CLASSES': (
@@ -146,6 +148,9 @@ REST_FRAMEWORK = {
         'token_refresh': os.getenv('THROTTLE_TOKEN_REFRESH_RATE', '30/min'),
         'register': os.getenv('THROTTLE_REGISTER_RATE', '10/hour'),
         'password': os.getenv('THROTTLE_PASSWORD_RATE', '10/hour'),
+        'email_verify': os.getenv('THROTTLE_EMAIL_VERIFY_RATE', '30/min'),
+        'email_resend': os.getenv('THROTTLE_EMAIL_RESEND_RATE', '10/hour'),
+        'email_change': os.getenv('THROTTLE_EMAIL_CHANGE_RATE', '10/hour'),
         'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
     # Klijent bez prijave (prijava, refresh, registracija) se prepoznaje po IP adresi. 0 = adresa TCP
@@ -166,6 +171,10 @@ SPECTACULAR_SETTINGS = {
     ],
     # Posebne komponente za zahtev i odgovor (npr. read-only polja nisu deo zahteva)
     'COMPONENT_SPLIT_REQUEST': True,
+    # Ime enum-a koje bi se inače izvelo iz imena polja ("ResultEnum")
+    'ENUM_NAME_OVERRIDES': {
+        'EmailVerificationResultEnum': 'account.email_verification.VerificationResult',
+    },
 }
 
 # Logoi preduzeća. U produkciji ih servira reverse proxy iz istog direktorijuma (volume), ne Django.
@@ -196,7 +205,8 @@ SIMPLE_JWT = {
     'AUTH_HEADER_NAME': 'HTTP_AUTHORIZATION',
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'user_id',
-    'USER_AUTHENTICATION_RULE': 'rest_framework_simplejwt.authentication.default_user_authentication_rule',
+    # Tokene (prijava i refresh) dobija samo aktivan nalog sa potvrđenom email adresom
+    'USER_AUTHENTICATION_RULE': 'account.authentication.user_authentication_rule',
 
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
     'TOKEN_TYPE_CLAIM': 'token_type',
@@ -417,6 +427,40 @@ if os.getenv('DJANGO_LOG_FILE'):
 
 # Domeni sa kojih se preuzimaju računi (link sa QR koda fiskalnog računa).
 PURS_ALLOWED_HOSTS = _env_list('PURS_ALLOWED_HOSTS', ['suf.purs.gov.rs'])
+
+
+# Email (potvrda adrese). Sa SMTP_HOST se šalje preko SMTP servera (u produkciji transakcioni servis,
+# port 587 + STARTTLS; Hetzner blokira odlazne portove 25 i 465), a bez njega se poruke ispisuju na
+# stdout (console backend sa čitljivim tekstom i linkom; lokalni razvoj). Slanje je sinhrono, pa
+# timeout ograničava koliko dugo zahtev (npr. registracija) čeka SMTP server.
+_SMTP_HOST = (os.getenv('SMTP_HOST') or '').strip()
+EMAIL_CONSOLE_BACKEND = 'moji_racuni_be.email_backends.ConsoleEmailBackend'
+if _SMTP_HOST:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': _SMTP_HOST,
+                'port': _env_int('SMTP_PORT', 587),
+                'username': os.getenv('SMTP_USERNAME', ''),
+                'password': os.getenv('SMTP_PASSWORD', ''),
+                'use_tls': _env_bool('SMTP_USE_TLS', True),
+                'timeout': _env_int('SMTP_TIMEOUT', 10),
+            },
+        },
+    }
+else:
+    MAILERS = {'default': {'BACKEND': EMAIL_CONSOLE_BACKEND}}
+
+# Pošiljalac (adresa mora pripadati domenu podešenom kod dobavljača: SPF/DKIM/DMARC)
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL') or 'Moji Računi <noreply@localhost>'
+
+# Adresa FE-a za linkove u email-ovima. Ne izvodi se iz zahteva (Host, Origin), jer bi klijent tako
+# mogao da podmetne link ka tuđem sajtu.
+FRONTEND_URL = (os.getenv('FRONTEND_URL') or 'http://localhost:3000').strip().rstrip('/')
+
+# Koliko dugo važi link za potvrdu email adrese (sati)
+EMAIL_VERIFICATION_MAX_AGE = timedelta(hours=_env_int('EMAIL_VERIFICATION_HOURS', 48))
 
 
 # CORS treba samo kada FE i API nisu na istoj adresi (lokalni razvoj: FE na :3000, API na :8000). U

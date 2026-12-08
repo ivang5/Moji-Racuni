@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import type { z } from "zod";
 import FormTextField from "@/components/common/FormTextField";
 import SubmitButton from "@/components/common/SubmitButton";
@@ -8,17 +7,16 @@ import { FieldError, FieldGroup } from "@/components/ui/field";
 import useAuth from "@/hooks/useAuth";
 import { applyApiErrors } from "@/lib/validation/applyApiErrors";
 import { PASSWORD_RULES, registrationSchema } from "@/lib/validation/schemas";
+import type { RegistrationResult } from "@/types/api";
 
 type RegistrationValues = z.infer<typeof registrationSchema>;
 
 type RegistrationFormProps = {
-  /** Nalog je napravljen, ali prijava posle registracije nije uspela. */
-  onRegisteredWithoutLogin: (username: string) => void;
+  /** Nalog je napravljen; prijava je moguća posle potvrde email adrese. */
+  onRegistered: (registration: RegistrationResult) => void;
 };
 
-const RegistrationForm = ({
-  onRegisteredWithoutLogin,
-}: RegistrationFormProps) => {
+const RegistrationForm = ({ onRegistered }: RegistrationFormProps) => {
   const { register } = useAuth();
   const form = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
@@ -36,10 +34,10 @@ const RegistrationForm = ({
     username,
     password,
   }: RegistrationValues) => {
-    let loggedIn: boolean;
+    let registration: RegistrationResult;
     try {
       // Ponovljena lozinka se proverava samo na FE-u
-      ({ loggedIn } = await register({ email, username, password }));
+      registration = await register({ email, username, password });
     } catch (error) {
       // Zauzeto korisničko ime ili email i pravila za lozinku stižu uz polja
       applyApiErrors(form.setError, error, {
@@ -49,13 +47,7 @@ const RegistrationForm = ({
       });
       return;
     }
-
-    if (loggedIn) {
-      toast.success("Nalog je kreiran. Dobro došli!");
-    } else {
-      toast.success("Nalog je kreiran. Prijavite se.");
-      onRegisteredWithoutLogin(username);
-    }
+    onRegistered(registration);
   };
 
   return (

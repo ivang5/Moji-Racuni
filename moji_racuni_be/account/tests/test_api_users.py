@@ -15,7 +15,7 @@ from receipt.tests.datasets import assert_json
 
 pytestmark = pytest.mark.django_db
 
-USER_FIELDS = {"id", "username", "email", "role", "date_joined", "is_active"}
+USER_FIELDS = {"id", "username", "email", "role", "date_joined", "is_active", "emailVerified", "pendingEmail"}
 
 
 # ----------------------------------------------------------
@@ -167,6 +167,8 @@ def test_users_list_row_shape(admin_api_client, regular_user):
         "role": "REGULAR",
         "date_joined": timezone.localtime(regular_user.date_joined).isoformat(),
         "is_active": True,
+        "emailVerified": True,
+        "pendingEmail": "",
     })
     assert row == admin_api_client.get(f"/api/users/{regular_user.id}/").json()
     assert set(row) == USER_FIELDS
@@ -241,7 +243,7 @@ def test_user_retrieve_unknown_user_as_admin_returns_404(admin_api_client):
 #  PUT /api/users/<id>/
 # ----------------------------------------------------------
 
-def test_user_update_own_username_and_email(regular_client, regular_user):
+def test_user_update_own_username_and_email(regular_client, regular_user, mailoutbox):
     #* Isti oblik kao Profile.tsx
     payload = {"username": "regular_novo", "email": "novo@example.com", "is_active": False}
 
@@ -249,9 +251,13 @@ def test_user_update_own_username_and_email(regular_client, regular_user):
 
     assert response.status_code == 200
     assert response.json()["username"] == "regular_novo"
-    assert response.json()["email"] == "novo@example.com"
+    #* Ranije se email menjao odmah; sada nova adresa čeka potvrdu linkom poslatim na nju
+    assert response.json()["email"] == "regular@example.com"
+    assert response.json()["pendingEmail"] == "novo@example.com"
+    assert [message.to for message in mailoutbox] == [["novo@example.com"]]
     regular_user.refresh_from_db()
     assert regular_user.username == "regular_novo"
+    assert (regular_user.email, regular_user.pendingEmail) == ("regular@example.com", "novo@example.com")
     #* REGULAR ne može sam sebe da (de)aktivira: is_active se ignoriše
     assert regular_user.is_active is True
 
@@ -294,12 +300,15 @@ def test_user_update_with_invalid_or_taken_email_returns_400(regular_client, reg
     assert regular_user.email == "regular@example.com"
 
 
-def test_user_update_keeps_own_email(regular_client, regular_user):
+def test_user_update_keeps_own_email(regular_client, regular_user, mailoutbox):
     response = regular_client.put(
         f"/api/users/{regular_user.id}/", {"username": "regular", "email": "Regular@example.com"}, format="json"
     )
 
     assert response.status_code == 200
+    #* Ista adresa sa drugačijim velikim i malim slovima se menja odmah, bez potvrde
+    assert (response.json()["email"], response.json()["pendingEmail"]) == ("Regular@example.com", "")
+    assert mailoutbox == []
 
 
 def test_user_update_ignores_read_only_fields(regular_client, regular_user):

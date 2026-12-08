@@ -51,10 +51,12 @@ const ProfileInfoDialog = ({
   };
 
   const onSubmit = async (input: ProfileInfoValues) => {
+    let updated: User;
     try {
-      await updateUser({ id: user.id, input });
+      updated = await updateUser({ id: user.id, input });
     } catch (error) {
-      // Zauzeto korisničko ime ili email stižu uz polja
+      // Zauzeto korisničko ime ili email stižu uz polja; neuspelo slanje linka (EMAIL_UNAVAILABLE) i
+      // previše izmena adrese (THROTTLED) ispod forme, sa porukom sa BE-a
       applyApiErrors(form.setError, error, {
         fields: ["username", "email"],
         fallback: "Podaci nisu promenjeni, pokušajte ponovo.",
@@ -62,7 +64,12 @@ const ProfileInfoDialog = ({
       return;
     }
     onOpenChange(false);
-    toast.success("Podaci su uspešno promenjeni.");
+    // Nova adresa zamenjuje staru tek posle potvrde linkom
+    toast.success(
+      updated.pendingEmail
+        ? `Poslali smo link za potvrdu na ${updated.pendingEmail}. Email će se promeniti kada ga otvorite.`
+        : "Podaci su uspešno promenjeni.",
+    );
   };
 
   return (
@@ -102,6 +109,7 @@ const ProfileInfoDialog = ({
             id="profil-email"
             type="email"
             label="Email"
+            description="Nova adresa važi kada je potvrdite linkom koji ćemo poslati na nju."
             autoComplete="email"
           />
           <FieldError errors={[errors.root?.serverError]} />

@@ -260,6 +260,58 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/email-verification/:
+    post:
+      operationId: email_verification_create
+      description: Potvrda email adrese linkom iz email-a (bez prijave; ne prijavljuje
+        korisnika).
+      tags:
+      - email-verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailVerificationResult'
+          description: ''
+  /api/email-verification/resend/:
+    post:
+      operationId: email_verification_resend_create
+      description: |-
+        Nov link za potvrdu nepotvrđene adrese. Odgovor je uvek 204, bez obzira da li nalog postoji,
+        pa ne otkriva registrovane adrese ni korisnička imena.
+      tags:
+      - email-verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationResendRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationResendRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationResendRequest'
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/health/:
     get:
       operationId: health_retrieve
@@ -1034,9 +1086,8 @@ paths:
           description: ''
     post:
       operationId: users_create
-      description: |-
-        Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+      description: Pravi nalog sa nepotvrđenom email adresom i šalje link za potvrdu;
+        prijava je moguća tek posle potvrde.
       tags:
       - users
       requestBody:
@@ -1059,7 +1110,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/RegistrationResult'
           description: ''
   /api/users/{id}/:
     get:
@@ -1088,7 +1139,8 @@ paths:
     put:
       operationId: users_update
       description: Izmena korisničkog imena i email-a; is_active menja samo ADMIN,
-        i to za tuđi nalog.
+        i to za tuđi nalog. Nova adresa sopstvenog naloga čeka potvrdu (pendingEmail)
+        i zamenjuje trenutnu tek posle potvrde.
       parameters:
       - in: path
         name: id
@@ -1158,8 +1210,9 @@ components:
   schemas:
     AdminUserUpdateRequest:
       type: object
-      description: 'Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija
-        naloga.'
+      description: |-
+        Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija naloga. Administrator
+        menja email odmah, bez potvrde (UI ga ne menja; šalje postojeću adresu uz is_active).
       properties:
         username:
           type: string
@@ -1398,6 +1451,55 @@ components:
       - municipality
       - name
       - place
+    EmailVerificationRequest:
+      type: object
+      description: 'Potvrda email adrese: token iz linka poslatog email-om.'
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - token
+    EmailVerificationResendRequest:
+      type: object
+      description: 'Nov link za potvrdu: email adresa ili korisničko ime naloga (tačno
+        jedno od dva).'
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+    EmailVerificationResult:
+      type: object
+      description: Potvrđena adresa; korisnik se zatim prijavljuje lozinkom.
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        result:
+          $ref: '#/components/schemas/EmailVerificationResultEnum'
+      required:
+      - email
+      - result
+      - username
+    EmailVerificationResultEnum:
+      enum:
+      - verified
+      - already_verified
+      - email_changed
+      type: string
+      description: |-
+        * `verified` - Adresa je potvrđena
+        * `already_verified` - Link je već iskorišćen
+        * `email_changed` - Nova adresa sa Profila je potvrđena i zamenila je staru
     Health:
       type: object
       properties:
@@ -1767,6 +1869,59 @@ components:
       - email
       - password
       - username
+    RegistrationResult:
+      type: object
+      description: Napravljen nalog; prijava je moguća tek posle potvrde email adrese.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: Active
+          description: Designates whether this user should be treated as active. Unselect
+            this instead of deleting accounts.
+        emailVerified:
+          type: boolean
+          readOnly: true
+        pendingEmail:
+          type: string
+          format: email
+          readOnly: true
+        verificationEmailSent:
+          type: boolean
+          readOnly: true
+          description: 'false: slanje linka nije uspelo, korisnik može da zatraži
+            nov'
+      required:
+      - date_joined
+      - email
+      - emailVerified
+      - id
+      - is_active
+      - pendingEmail
+      - role
+      - username
+      - verificationEmailSent
     Report:
       type: object
       description: Prijava (lista i detalj); `username` je podnosilac prijave.
@@ -1959,7 +2114,9 @@ components:
       - refresh
     User:
       type: object
-      description: Prikaz korisnika (lista, detalji, odgovori na registraciju i izmenu).
+      description: |-
+        Prikaz korisnika (lista, detalji, odgovor na izmenu). pendingEmail: nova adresa koja čeka potvrdu
+        (prazno kada izmena nije započeta).
       properties:
         id:
           type: integer
@@ -1988,11 +2145,20 @@ components:
           title: Active
           description: Designates whether this user should be treated as active. Unselect
             this instead of deleting accounts.
+        emailVerified:
+          type: boolean
+          readOnly: true
+        pendingEmail:
+          type: string
+          format: email
+          readOnly: true
       required:
       - date_joined
       - email
+      - emailVerified
       - id
       - is_active
+      - pendingEmail
       - role
       - username
     ValuableItem:

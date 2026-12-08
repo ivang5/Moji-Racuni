@@ -21,6 +21,8 @@ const user = (id: number): User => ({
   role: "REGULAR",
   date_joined: "2026-01-15T10:00:00+01:00",
   is_active: true,
+  emailVerified: true,
+  pendingEmail: "",
 });
 
 const renderMutation = () => {

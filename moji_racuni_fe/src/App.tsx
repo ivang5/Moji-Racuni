@@ -11,6 +11,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 // Stranice se učitavaju tek kada zatrebaju (Statistika vuče biblioteku za grafikone)
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
+const EmailVerification = lazy(() => import("./pages/EmailVerification"));
 const Receipts = lazy(() => import("./pages/Receipts"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Companies = lazy(() => import("./pages/Companies"));
@@ -49,6 +50,8 @@ function App() {
                 </Route>
               </Route>
               <Route path="prijava" element={<Login />} />
+              {/* Link iz email-a; otvara se i bez prijave */}
+              <Route path="potvrda-emaila" element={<EmailVerification />} />
             </Routes>
           </Suspense>
         </AuthProvider>

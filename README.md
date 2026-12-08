@@ -20,6 +20,7 @@ Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. D
 - **Statistika** – potrošnja i broj računa po satu, danu i mesecu, prodavnice u kojima se najviše troši i koje se najčešće posećuju, najskuplji kupljeni proizvodi, itd.
 - **PDF izveštaj** – statistika za izabrani period u jednom dokumentu.
 - **Lične kategorije** – preduzeća se svrstavaju u sopstvene tipove (npr. market, apoteka), uz potrošnju po tipu.
+- **Nalog** – registracija uz potvrdu email adrese; nova adresa sa profila važi tek kada se potvrdi.
 - **Prijave** – korisnik prijavljuje problem sa računom, a administrator odgovara.
 - **Administracija** – korisnici, logoi preduzeća i zbirna statistika svih korisnika.
 
@@ -62,7 +63,7 @@ uv run python manage.py createsuperuser    # administratorski nalog
 uv run python manage.py runserver
 ```
 
-Ostala podešavanja (trajanje prijave, ograničenje broja zahteva, HTTPS, logovanje) su opisana u `.env.example`.
+Ostala podešavanja (trajanje prijave, ograničenje broja zahteva, slanje email-a, HTTPS, logovanje) su opisana u `.env.example`.
 
 ### 3. Frontend
 
@@ -77,12 +78,14 @@ npm run dev
 
 Aplikacija je na http://localhost:3000. Običan nalog se pravi registracijom u aplikaciji, a administratorski je onaj iz `createsuperuser`. Dokumentacija API-ja (Swagger UI) je na http://localhost:8000/api/schema/swagger/.
 
+Posle registracije nalog treba potvrditi linkom iz email-a. Lokalno se email ne šalje, nego ga backend ispisuje u svom terminalu, zajedno sa linkom (`http://localhost:3000/potvrda-emaila?token=...`). Za prave email-ove u `moji_racuni_be/.env` podesite SMTP server (`SMTP_*`, opisano u `.env.example`).
+
 > [!TIP]
 > Probne naloge sa računima i preduzećima dodaje `uv run python manage.py seed_dev_data` (iz `moji_racuni_be/`). Prijavite se kao `qa_regular` ili `qa_admin`, lozinka je `QaLozinka-2026`. Opcija `--delete-only` uklanja samo probne podatke.
 
 ### Pristup sa drugog uređaja (opciono)
 
-Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` (`moji_racuni_be/.env`). U `moji_racuni_fe/.env` postavite `VITE_API_BASE_URL=http://<IP>:8000` i ponovo pokrenite frontend. Aplikacija je tada na `http://<IP>:3000`.
+Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` (`moji_racuni_be/.env`), a `FRONTEND_URL=http://<IP>:3000` da bi link za potvrdu email-a radio i na tom uređaju. U `moji_racuni_fe/.env` postavite `VITE_API_BASE_URL=http://<IP>:8000` i ponovo pokrenite frontend. Aplikacija je tada na `http://<IP>:3000`.
 
 ### Kamera na telefonu (opciono)
 
@@ -112,7 +115,7 @@ Kada se IP adresa računara promeni, sertifikat se pravi ponovo.
    docker compose exec backend python manage.py createsuperuser
    ```
 
-Aplikacija je na http://localhost:8080. Za pristup sa drugog uređaja u lokalnoj mreži dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` u `.env` i ponovo pokrenite `docker compose up -d`; aplikacija je tada na `http://<IP>:8080`. Probne naloge dodaje `docker compose exec -e DJANGO_DEBUG=True backend python manage.py seed_dev_data`.
+Aplikacija je na http://localhost:8080. Za pristup sa drugog uređaja u lokalnoj mreži dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` u `.env` (i `FRONTEND_URL=http://<IP>:8080`) i ponovo pokrenite `docker compose up -d`; aplikacija je tada na `http://<IP>:8080`. Bez SMTP podešavanja link za potvrdu email-a je u logu backend-a (`docker compose logs backend`). Probne naloge dodaje `docker compose exec -e DJANGO_DEBUG=True backend python manage.py seed_dev_data`.
 
 Baza i logoi preduzeća su u Docker volume-ima, pa ostaju i posle `docker compose down`. Komanda `docker compose down -v` ih briše.
 
