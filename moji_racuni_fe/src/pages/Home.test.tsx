@@ -7,12 +7,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, type InitialEntry } from "react-router";
 import type { MouseEvent } from "react";
 import { toast, type Action } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, toApiError } from "@/api/errors";
 import AuthContext, { type AuthContextValue } from "@/context/AuthContext";
+import { NEW_USER_STATE } from "@/lib/authNavigation";
 import Home from "@/pages/Home";
 import {
   getLastReceipt,
@@ -193,9 +194,10 @@ const mockSummaries = (byPeriod: {
     return EMPTY_SUMMARY;
   });
 
-const renderHome = (role: UserRole = "REGULAR") => {
+const renderHome = (role: UserRole = "REGULAR", entry: InitialEntry = "/") => {
   const auth: AuthContextValue = {
     user: { user_id: "7", username: "qa_korisnik", role, exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
@@ -206,7 +208,7 @@ const renderHome = (role: UserRole = "REGULAR") => {
   render(
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter initialEntries={["/"]}>
+        <MemoryRouter initialEntries={[entry]}>
           <Home />
         </MemoryRouter>
       </AuthContext.Provider>
@@ -518,5 +520,16 @@ describe("Početna po ulozi", () => {
     ).not.toBeInTheDocument();
     expect(await statCard("Ukupno potrošeno")).toBeInTheDocument();
     expect(getLastReceipt).not.toHaveBeenCalled();
+  });
+
+  it("posle registracije pozdravlja novog korisnika", () => {
+    renderHome("REGULAR", { pathname: "/", state: NEW_USER_STATE });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Dobrodošli, Qa_korisnik!",
+      }),
+    ).toBeInTheDocument();
   });
 });

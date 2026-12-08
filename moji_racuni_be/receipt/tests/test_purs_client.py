@@ -2,10 +2,12 @@
 Testovi HTTP klijenta za PURS (receipt/services/purs/client.py): provera i normalizacija linka,
 mapiranje odgovora PURS-a na greške, redirect-i, ponovni pokušaj, limit veličine. Mreža se mock-uje.
 """
+import logging
 from decimal import Decimal
 
 import pytest
 import requests
+from urllib3.exceptions import MaxRetryError, NewConnectionError
 
 from receipt.services.purs import client
 from receipt.services.purs.client import fetch_receipt, normalize_receipt_url
@@ -158,6 +160,44 @@ def test_redirect_outside_receipt_page_is_not_followed(purs, location):
     assert len(purs.calls) == 1
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://suf.purs.gov.rs/Error/ServiceUnavailable",
+        "/Error/ServiceUnavailable",
+        "/error/serviceunavailable/",
+        "http://suf.purs.gov.rs/Error/ServiceUnavailable?aspxerrorpath=/v/",
+        "/Error/InternalServerError",
+        "/Error/BadGateway",
+        "/Error/GatewayTimeout",
+        "/Error/TooManyRequests",
+    ],
+)
+def test_redirect_to_unavailable_error_page_means_purs_is_unavailable(purs, location):
+    purs.set(FakeResponse(302, headers={"Location": location}))
+
+    with pytest.raises(PursUnavailable):
+        fetch_receipt(RECEIPT_URL)
+    assert len(purs.calls) == 1
+    assert all(response.closed for response in purs.responses)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/Error/NotFound",
+        "/Error/ServiceUnavailableX",
+        "/v/Error/ServiceUnavailable",
+        "https://example.com/Error/ServiceUnavailable",
+    ],
+)
+def test_redirect_to_other_error_page_is_invalid_url(purs, location):
+    purs.set(FakeResponse(302, headers={"Location": location}))
+
+    with pytest.raises(InvalidReceiptUrl):
+        fetch_receipt(RECEIPT_URL)
+
+
 def test_too_many_redirects(purs):
     purs.set(FakeResponse(301, headers={"Location": "/v/?vl=QUJD"}))
 
@@ -209,6 +249,20 @@ def test_network_error_after_retry_means_purs_unavailable(purs):
     with pytest.raises(PursUnavailable):
         fetch_receipt(RECEIPT_URL)
     assert len(purs.calls) == 2
+
+
+def test_network_error_is_logged_without_receipt_link(purs, caplog):
+    #* urllib3 u poruku greške konekcije upisuje putanju zahteva, sa parametrom vl
+    reason = NewConnectionError(None, "Failed to establish a new connection: [Errno 111] Connection refused")
+    purs.set(requests.exceptions.ConnectionError(MaxRetryError(None, f"/v/?vl={VL}", reason)))
+
+    with caplog.at_level(logging.INFO, logger=client.__name__), pytest.raises(PursUnavailable):
+        fetch_receipt(RECEIPT_URL)
+
+    assert "Connection refused" in caplog.text
+    assert "/v/?[...]" in caplog.text
+    assert VL not in caplog.text
+    assert "vl=" not in caplog.text
 
 
 def test_other_request_errors_are_not_retried(purs):

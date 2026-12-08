@@ -1,7 +1,9 @@
 .vscode/*
-.github/*
 .mrenv
 tasks/
 backups/
+docs/
 .playwright-mcp/
 CLAUDE.local.md
+# Podešavanja za Docker Compose (šablon: .env.docker.example)
+/.env

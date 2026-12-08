@@ -51,6 +51,7 @@ const renderCard = () => {
       exp: 0,
       iat: 0,
     },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

@@ -210,7 +210,7 @@ const Statistics = () => {
               </span>
               <DateRangePicker
                 id={PERIOD_PICKER_ID}
-                labelledBy={`${PERIOD_LABEL_ID} ${PERIOD_PICKER_ID}`}
+                labelId={PERIOD_LABEL_ID}
                 value={period}
                 onChange={(value) => {
                   const dates = toIsoDates(value);

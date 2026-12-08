@@ -1,0 +1,128 @@
+# Moji Računi u Docker-u: baza (db), backend (Django + gunicorn) i web (nginx sa FE build-om, jedini
+# servis kome se pristupa spolja).
+#
+# Ovaj fajl koristi server (Dokploy):
+# - slike se preuzimaju sa GHCR-a (pravi ih GitHub Actions), na serveru se ništa ne build-uje;
+# - nema objavljenih portova ni TLS-a: domen i HTTPS (Traefik) Dokploy povezuje sa servisom web, port 8080.
+# Lokalno `docker compose up` uz ovaj fajl sam učitava i compose.override.yaml (build iz izvornog koda i
+# port na računaru).
+#
+# Podešavanja su u .env pored ovog fajla (šablon: .env.docker.example). Na serveru ga Dokploy pravi iz
+# Environment taba.
+
+name: moji-racuni
+
+services:
+  db:
+    image: mariadb:13
+    restart: unless-stopped
+    command:
+      # utf8mb4 sa collation-om koji ne razlikuje velika i mala slova ni akcente (kao i aplikacija);
+      # character-set-collations važi i kada SQL navede samo charset
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --character-set-collations=utf8mb4=utf8mb4_unicode_ci
+      # Keš podataka i indeksa u memoriji; baza je mala, a server ima 2 GB RAM-a za sve
+      - --innodb-buffer-pool-size=128M
+    environment:
+      # Baza i korisnik aplikacije se prave pri prvom pokretanju (prazan volume), zajedno sa tabelama
+      # vremenskih zona (statistika po lokalnom vremenu, provera receipt.E001)
+      MARIADB_DATABASE: ${DB_NAME:-moji_racuni}
+      MARIADB_USER: ${DB_USER:-moji_racuni}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?postaviti DB_PASSWORD u .env}
+      # root može da se prijavi samo iz samog kontejnera (backup i restore), ne preko mreže
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?postaviti DB_ROOT_PASSWORD u .env}
+      MARIADB_ROOT_HOST: localhost
+      # Posle novije slike (npr. 13.1 -> 13.2) sistemske tabele se ažuriraju same
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    security_opt:
+      - no-new-privileges:true
+
+  backend:
+    image: ghcr.io/ivang5/moji-racuni-backend:${IMAGE_TAG:-master}
+    # Uvek proverava registry, pa novi deploy dobija sliku koja je poslednja poslata pod tim tagom
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Sva podešavanja iz .env (kao moji_racuni_be/.env pri razvoju bez Docker-a)
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-moji_racuni}
+      DB_USER: ${DB_USER:-moji_racuni}
+      # localhost: healthcheck ispod zove /api/health/ direktno na gunicorn-u
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?postaviti DJANGO_ALLOWED_HOSTS u .env},localhost
+    volumes:
+      - media:/app/media
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=5)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Pri pokretanju se prvo primenjuju migracije
+      start_period: 120s
+      start_interval: 3s
+    # gunicorn pri gašenju čeka da se završe započeti zahtevi (graceful_timeout 30 s)
+    stop_grace_period: 35s
+    deploy:
+      resources:
+        limits:
+          # ~110 MB mirno, ~230 MB posle PDF izveštaja, do ~400 MB za više istovremenih PDF-ova
+          memory: 640M
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    image: ghcr.io/ivang5/moji-racuni-web:${IMAGE_TAG:-master}
+    pull_policy: always
+    restart: unless-stopped
+    # Backend prvi montira volume media i postaje njegov vlasnik; nginx ga samo čita
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      WEB_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-0}
+      DJANGO_ADMIN_URL: ${DJANGO_ADMIN_URL:-}
+    volumes:
+      - media:/srv/media:ro
+    # Interni port, na koji Dokploy (Traefik) šalje zahteve za domen
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    security_opt:
+      - no-new-privileges:true
+
+# Named volume-i: podaci ostaju posle restarta i nove verzije slika, a Dokploy ih ume da backup-uje
+volumes:
+  db-data:
+  media:

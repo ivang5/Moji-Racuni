@@ -96,6 +96,10 @@ export const registrationSchema = z
   })
   .superRefine(checkPasswordRepeat, passwordRepeatParams);
 
+export const emailVerificationResendSchema = z.object({
+  email: emailSchema,
+});
+
 export const profileInfoSchema = z.object({
   username: usernameSchema,
   email: emailSchema,

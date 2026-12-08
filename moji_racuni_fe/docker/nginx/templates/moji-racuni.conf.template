@@ -1,0 +1,87 @@
+# Servis web: aplikacija (FE build), logoi preduzeća iz volume-a i prosleđivanje API-ja backend-u.
+#
+# Ovo je šablon: pri pokretanju kontejnera nginx slika u njemu zamenjuje ${WEB_*} vrednostima iz okruženja
+# (envsubst; NGINX_ENVSUBST_FILTER u Dockerfile-u ograničava zamenu na promenljive WEB_*), a rezultat
+# upisuje u /etc/nginx/conf.d/. Promenljive nginx-a ($host, $uri...) ostaju kakve jesu.
+
+# Ime "backend" razrešava Docker DNS, i to ponovo dok nginx radi: posle novog deploy-a backend kontejner
+# može dobiti drugu IP adresu, a nginx bi inače i dalje slao zahteve na staru (502).
+resolver 127.0.0.11 valid=5s ipv6=off;
+
+upstream backend {
+    zone backend 64k;
+    server backend:8000 resolve;
+}
+
+# Šema sa kojom je browser poslao zahtev. Ispred je TLS proxy (Traefik), koji je upisuje u
+# X-Forwarded-Proto, a između proxy-ja je uvek http. Bez proxy-ja ispred (lokalno) je to šema same konekcije.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+# HSTS samo preko https-a i samo kada je zadato trajanje (isto kao DJANGO_SECURE_HSTS_SECONDS za API).
+# Prazna vrednost znači da nginx zaglavlje ne šalje.
+map "$forwarded_proto:${WEB_HSTS_SECONDS}" $hsts {
+    "~^https:[1-9][0-9]*$" "max-age=${WEB_HSTS_SECONDS}";
+    default                "";
+}
+
+# upgrade-insecure-requests (CSP) samo za stranice učitane preko https-a: na http://<ip> u lokalnoj
+# mreži bi browser sve resurse tražio preko https-a, kojeg tu nema.
+map $forwarded_proto $csp_upgrade {
+    https   "; upgrade-insecure-requests";
+    default "";
+}
+
+server {
+    listen 8080 default_server;
+    server_name _;
+
+    root /usr/share/nginx/html;
+
+    # Logo preduzeća je do 2 MB, uz multipart zaglavlja (nginx podrazumevano prima 1 MB)
+    client_max_body_size 3m;
+
+    # API i statika Django admina (WhiteNoise)
+    location /api/ {
+        include /etc/nginx/snippets/proxy-backend.conf;
+    }
+
+    location /static/ {
+        include /etc/nginx/snippets/proxy-backend.conf;
+    }
+
+    # Django admin, samo kada je DJANGO_ADMIN_URL zadat (vidi 40-admin-location.sh)
+    include /etc/nginx/conf.d/admin-location.inc;
+
+    # Logoi preduzeća: backend ih upisuje u volume, a nginx ga ima samo za čitanje
+    location /media/ {
+        alias /srv/media/;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Fajlovi iz build-a imaju hash sadržaja u imenu, pa ih browser kešira trajno (bez "always": odgovor
+    # 404 se ne kešira). Fajl koji ne postoji je 404, a ne index.html, da zastareli chunk ne bi stigao kao HTML.
+    location /assets/ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Provera rada kontejnera (healthcheck u compose.yaml)
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Sve ostalo: fajl iz build-a ako postoji, inače index.html (rute aplikacije, npr. /racuni).
+    # index.html se ne kešira, da browser odmah dobije novu verziju aplikacije.
+    location / {
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache";
+    }
+}

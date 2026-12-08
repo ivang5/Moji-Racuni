@@ -1,0 +1,11 @@
+# Build u slici počinje od čistog npm ci; lokalni build, zavisnosti, tajne i sertifikati ostaju van nje.
+node_modules
+dist
+coverage
+.env
+.env.*
+.cert
+*.log
+
+Dockerfile
+.dockerignore

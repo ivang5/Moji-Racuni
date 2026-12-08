@@ -6,8 +6,10 @@ import { toast } from "sonner";
 import type { z } from "zod";
 import InfoHint from "@/components/common/InfoHint";
 import SubmitButton from "@/components/common/SubmitButton";
+import QrScannerDialog from "@/components/home/QrScannerDialog";
 import ReceiptDialog from "@/components/receipts/ReceiptDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -35,6 +37,7 @@ const ReceiptImportCard = () => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dialogReceiptId, setDialogReceiptId] = useState<number | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const form = useForm<ReceiptImportValues>({
     resolver: zodResolver(receiptImportSchema),
     defaultValues: { url: "" },
@@ -77,6 +80,14 @@ const ReceiptImportCard = () => {
     });
   };
 
+  // Link sa QR koda ide istim tokom kao nalepljen: polje, provera šeme i slanje
+  const importScannedLink = (link: string) => {
+    setScannerOpen(false);
+    form.clearErrors();
+    form.setValue("url", link);
+    void form.handleSubmit(onSubmit)();
+  };
+
   return (
     <Card className="ring-primary/25">
       <CardHeader className="grid-cols-[auto_1fr] gap-x-4">
@@ -91,8 +102,12 @@ const ReceiptImportCard = () => {
           <InfoHint label="Kako se dodaje račun">
             <ul className="list-disc space-y-2 pl-4">
               <li>
-                Za dodavanje novog računa unesite link koji dobijete skeniranjem
-                QR koda sa fiskalnog računa.
+                Za dodavanje novog računa skenirajte QR kod sa fiskalnog računa
+                ili unesite link koji dobijete njegovim skeniranjem.
+              </li>
+              <li>
+                Skeniranje traži dozvolu za kameru i radi samo preko sigurne
+                (https://) veze.
               </li>
               <li>
                 Ukoliko unesete validan link, a dobijete grešku, izdavalac
@@ -102,7 +117,7 @@ const ReceiptImportCard = () => {
           </InfoHint>
         </CardTitle>
         <CardDescription>
-          Nalepite link sa QR koda fiskalnog računa.
+          Skenirajte QR kod sa fiskalnog računa ili nalepite link sa njega.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -148,6 +163,15 @@ const ReceiptImportCard = () => {
                   <SubmitButton pending={isSubmitting} className="sm:w-36">
                     Dodaj račun
                   </SubmitButton>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSubmitting}
+                    onClick={() => setScannerOpen(true)}
+                  >
+                    <ScanQrCodeIcon data-icon="inline-start" />
+                    Skeniraj QR kod
+                  </Button>
                 </div>
                 {fieldState.invalid && (
                   <FieldError id={ERROR_ID} errors={[fieldState.error]} />
@@ -164,6 +188,12 @@ const ReceiptImportCard = () => {
           )}
         </form>
       </CardContent>
+      <QrScannerDialog
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScan={importScannedLink}
+        finalFocus={inputRef}
+      />
       <ReceiptDialog
         receiptId={dialogReceiptId}
         open={dialogOpen}

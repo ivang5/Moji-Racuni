@@ -114,6 +114,60 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/email-verification/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Potvrda email adrese linkom iz email-a (bez prijave; ne prijavljuje korisnika). */
+    post: operations["email_verification_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/email-verification/resend/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Nov link za potvrdu nepotvrđene adrese. Odgovor je uvek 204, bez obzira da li nalog postoji,
+     *     pa ne otkriva registrovane adrese ni korisnička imena.
+     */
+    post: operations["email_verification_resend_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/health/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Aplikacija radi i baza odgovara. Greška: DATABASE_UNAVAILABLE (503). */
+    get: operations["health_retrieve"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/receipts/": {
     parameters: {
       query?: never;
@@ -438,10 +492,7 @@ export interface paths {
      */
     get: operations["users_list"];
     put?: never;
-    /**
-     * @description Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-     *     ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
-     */
+    /** @description Pravi nalog sa nepotvrđenom email adresom i šalje link za potvrdu; prijava je moguća tek posle potvrde. */
     post: operations["users_create"];
     delete?: never;
     options?: never;
@@ -461,7 +512,7 @@ export interface paths {
      *     ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
      */
     get: operations["users_retrieve"];
-    /** @description Izmena korisničkog imena i email-a; is_active menja samo ADMIN, i to za tuđi nalog. */
+    /** @description Izmena korisničkog imena i email-a; is_active menja samo ADMIN, i to za tuđi nalog. Nova adresa sopstvenog naloga čeka potvrdu (pendingEmail) i zamenjuje trenutnu tek posle potvrde. */
     put: operations["users_update"];
     post?: never;
     delete?: never;
@@ -491,7 +542,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    /** @description Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija naloga. */
+    /**
+     * @description Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija naloga. Administrator
+     *     menja email odmah, bez potvrde (UI ga ne menja; šalje postojeću adresu uz is_active).
+     */
     AdminUserUpdateRequest: {
       /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
       username: string;
@@ -580,6 +634,35 @@ export interface components {
       readonly place: string;
       readonly municipality: string;
       readonly category: string;
+    };
+    /** @description Potvrda email adrese: token iz linka poslatog email-om. */
+    EmailVerificationRequest: {
+      token: string;
+    };
+    /** @description Nov link za potvrdu: email adresa ili korisničko ime naloga (tačno jedno od dva). */
+    EmailVerificationResendRequest: {
+      /** Format: email */
+      email?: string;
+      username?: string;
+    };
+    /** @description Potvrđena adresa; korisnik se zatim prijavljuje lozinkom. */
+    EmailVerificationResult: {
+      username: string;
+      /** Format: email */
+      email: string;
+      result: components["schemas"]["EmailVerificationResultEnum"];
+    };
+    /**
+     * @description * `verified` - Adresa je potvrđena
+     *     * `already_verified` - Link je već iskorišćen
+     *     * `email_changed` - Nova adresa sa Profila je potvrđena i zamenila je staru
+     * @enum {string}
+     */
+    EmailVerificationResultEnum:
+      "verified" | "already_verified" | "email_changed";
+    Health: {
+      /** @description Uvek "ok" (kada baza ne odgovara, odgovor je greška 503). */
+      status: string;
     };
     Item: {
       readonly id: number;
@@ -710,6 +793,30 @@ export interface components {
       email: string;
       password: string;
     };
+    /** @description Napravljen nalog; prijava je moguća tek posle potvrde email adrese. */
+    RegistrationResult: {
+      readonly id: number;
+      /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+      readonly username: string;
+      /**
+       * Email address
+       * Format: email
+       */
+      readonly email: string;
+      readonly role: components["schemas"]["RoleEnum"];
+      /** Format: date-time */
+      readonly date_joined: string;
+      /**
+       * Active
+       * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
+       */
+      readonly is_active: boolean;
+      readonly emailVerified: boolean;
+      /** Format: email */
+      readonly pendingEmail: string;
+      /** @description false: slanje linka nije uspelo, korisnik može da zatraži nov */
+      readonly verificationEmailSent: boolean;
+    };
     /** @description Prijava (lista i detalj); `username` je podnosilac prijave. */
     Report: {
       readonly id: number;
@@ -783,7 +890,10 @@ export interface components {
     TokenBlacklistRequest: {
       refresh: string;
     };
-    /** @description Prikaz korisnika (lista, detalji, odgovori na registraciju i izmenu). */
+    /**
+     * @description Prikaz korisnika (lista, detalji, odgovor na izmenu). pendingEmail: nova adresa koja čeka potvrdu
+     *     (prazno kada izmena nije započeta).
+     */
     User: {
       readonly id: number;
       /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
@@ -801,6 +911,9 @@ export interface components {
        * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
        */
       readonly is_active: boolean;
+      readonly emailVerified: boolean;
+      /** Format: email */
+      readonly pendingEmail: string;
     };
     ValuableItem: {
       id: number;
@@ -1043,6 +1156,74 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  email_verification_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailVerificationRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["EmailVerificationRequest"];
+        "multipart/form-data": components["schemas"]["EmailVerificationRequest"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmailVerificationResult"];
+        };
+      };
+    };
+  };
+  email_verification_resend_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["EmailVerificationResendRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["EmailVerificationResendRequest"];
+        "multipart/form-data": components["schemas"]["EmailVerificationResendRequest"];
+      };
+    };
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  health_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Health"];
+        };
       };
     };
   };
@@ -1662,7 +1843,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["User"];
+          "application/json": components["schemas"]["RegistrationResult"];
         };
       };
     };

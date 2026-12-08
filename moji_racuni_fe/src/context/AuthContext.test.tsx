@@ -5,7 +5,12 @@ import { ApiError } from "@/api/errors";
 import { tokenStore } from "@/api/tokenStore";
 import { AuthProvider, type AuthContextValue } from "@/context/AuthContext";
 import useAuth from "@/hooks/useAuth";
-import { obtainTokens, registerUser } from "@/services/authService";
+import type { RegistrationResult } from "@/types/api";
+import {
+  blacklistRefreshToken,
+  obtainTokens,
+  registerUser,
+} from "@/services/authService";
 
 vi.mock("@/services/authService", () => ({
   obtainTokens: vi.fn(),
@@ -32,14 +37,14 @@ const accessToken = (username: string) =>
     "potpis",
   ].join(".");
 
-const renderAuth = () => {
+const renderAuth = (entry = "/prijava") => {
   const auth: { current: AuthContextValue | null } = { current: null };
   const Capture = () => {
     auth.current = useAuth();
     return null;
   };
   render(
-    <MemoryRouter initialEntries={["/prijava"]}>
+    <MemoryRouter initialEntries={[entry]}>
       <AuthProvider>
         <Capture />
         <Routes>
@@ -58,7 +63,8 @@ afterEach(() => {
 });
 
 describe("AuthContext", () => {
-  it("login čuva tokene i vodi na početnu stranu", async () => {
+  // Preusmerenje posle prijave radi stranica /prijava (vidi PrivateRoute.test.tsx)
+  it("login čuva tokene i ne menja stranu", async () => {
     vi.mocked(obtainTokens).mockResolvedValue({
       access: accessToken("qa_regular"),
       refresh: "refresh",
@@ -74,7 +80,7 @@ describe("AuthContext", () => {
       password: "tajna",
     });
     expect(auth.current.user?.username).toBe("qa_regular");
-    expect(screen.getByText("Početna strana")).toBeInTheDocument();
+    expect(screen.getByText("Prijava")).toBeInTheDocument();
   });
 
   it("login prosleđuje ApiError i ne menja stranu", async () => {
@@ -92,11 +98,19 @@ describe("AuthContext", () => {
     expect(screen.getByText("Prijava")).toBeInTheDocument();
   });
 
-  it("register pravi nalog pa prijavljuje korisnika", async () => {
-    vi.mocked(obtainTokens).mockResolvedValue({
-      access: accessToken("qa_novi"),
-      refresh: "refresh",
-    });
+  it("register pravi nalog i ne prijavljuje korisnika (prijava posle potvrde email-a)", async () => {
+    const registration: RegistrationResult = {
+      id: 9,
+      username: "qa_novi",
+      email: "qa@example.com",
+      role: "REGULAR",
+      date_joined: "2026-12-08T18:00:00+01:00",
+      is_active: true,
+      emailVerified: false,
+      pendingEmail: "",
+      verificationEmailSent: true,
+    };
+    vi.mocked(registerUser).mockResolvedValueOnce(registration);
     const auth = renderAuth();
     const input = {
       email: "qa@example.com",
@@ -104,21 +118,18 @@ describe("AuthContext", () => {
       password: "QaLozinka-2026",
     };
 
-    let result: { loggedIn: boolean } | undefined;
+    let result: RegistrationResult | undefined;
     await act(async () => {
       result = await auth.current.register(input);
     });
 
     expect(registerUser).toHaveBeenCalledWith(input);
-    expect(obtainTokens).toHaveBeenCalledWith({
-      username: "qa_novi",
-      password: "QaLozinka-2026",
-    });
-    expect(result).toEqual({ loggedIn: true });
-    expect(screen.getByText("Početna strana")).toBeInTheDocument();
+    expect(result).toEqual(registration);
+    expect(obtainTokens).not.toHaveBeenCalled();
+    expect(auth.current.user).toBeNull();
   });
 
-  it("greška registracije se prosleđuje bez pokušaja prijave", async () => {
+  it("greška registracije se prosleđuje", async () => {
     const error = new ApiError("Podaci nisu ispravni.", {
       code: "VALIDATION_ERROR",
       status: 400,
@@ -137,19 +148,42 @@ describe("AuthContext", () => {
     expect(obtainTokens).not.toHaveBeenCalled();
   });
 
-  it("neuspešna prijava posle registracije vraća loggedIn: false", async () => {
-    vi.mocked(obtainTokens).mockRejectedValueOnce(
-      new ApiError("Throttled", { code: "THROTTLED", status: 429 }),
-    );
-    const auth = renderAuth();
-
-    const result = await auth.current.register({
-      email: "qa@example.com",
-      username: "qa_novi",
-      password: "QaLozinka-2026",
+  it("logout briše tokene, vodi na prijavu i označava odjavu do sledeće prijave", async () => {
+    vi.mocked(obtainTokens).mockResolvedValue({
+      access: accessToken("qa_regular"),
+      refresh: "refresh",
     });
+    tokenStore.setTokens({
+      access: accessToken("qa_regular"),
+      refresh: "refresh-1",
+    });
+    const auth = renderAuth("/");
+    expect(auth.current.loggedOut).toBe(false);
 
-    expect(result).toEqual({ loggedIn: false });
+    act(() => auth.current.logout());
+
     expect(auth.current.user).toBeNull();
+    expect(auth.current.loggedOut).toBe(true);
+    expect(blacklistRefreshToken).toHaveBeenCalledWith("refresh-1");
+    expect(screen.getByText("Prijava")).toBeInTheDocument();
+
+    await act(() =>
+      auth.current.login({ username: "qa_regular", password: "tajna" }),
+    );
+
+    expect(auth.current.loggedOut).toBe(false);
+  });
+
+  it("istek sesije nije odjava", () => {
+    tokenStore.setTokens({
+      access: accessToken("qa_regular"),
+      refresh: "refresh",
+    });
+    const auth = renderAuth("/");
+
+    act(() => tokenStore.clear());
+
+    expect(auth.current.user).toBeNull();
+    expect(auth.current.loggedOut).toBe(false);
   });
 });

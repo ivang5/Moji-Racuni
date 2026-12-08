@@ -69,6 +69,7 @@ const renderReports = (role: UserRole, reports: Report[]) => {
   });
   const auth: AuthContextValue = {
     user: { user_id: "38", username: "qa", role, exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

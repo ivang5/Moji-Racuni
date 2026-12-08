@@ -1,0 +1,17 @@
+# Lokalno pokretanje: `docker compose up` ovaj fajl automatski učitava uz compose.yaml.
+# - slike se build-uju iz izvornog koda (umesto preuzimanja sa GHCR-a) pod lokalnim imenom;
+# - aplikacija je na http://localhost:8080 i na http://<IP računara>:8080 u lokalnoj mreži.
+# Server (Dokploy) zadaje samo compose.yaml (`docker compose -f compose.yaml`), pa ovaj fajl ne vidi.
+
+services:
+  backend:
+    image: moji-racuni-backend:local
+    build: ./moji_racuni_be
+    pull_policy: build
+
+  web:
+    image: moji-racuni-web:local
+    build: ./moji_racuni_fe
+    pull_policy: build
+    ports:
+      - "${WEB_PORT:-8080}:8080"

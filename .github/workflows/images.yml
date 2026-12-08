@@ -1,0 +1,103 @@
+# Docker slike aplikacije: backend (Django + gunicorn) i web (nginx sa FE build-om).
+# Na PR-ovima i na develop-u slike se samo build-uju, pa se pokvaren Dockerfile vidi pre spajanja.
+# Na master-u se šalju na GitHub Container Registry (ghcr.io/<vlasnik>/moji-racuni-<slika>), odakle ih
+# server preuzima; tagovi su SHA commit-a i "master".
+name: Docker slike
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+  workflow_dispatch:
+
+# Novi push na istu granu (ili u isti PR) prekida prolaz koji je još u toku
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.image }})
+    # Na master-u slike pravi i šalje job "publish"
+    if: ${{ github.ref != 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: moji_racuni_be
+          - image: web
+            context: moji_racuni_fe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          # Slika ostaje u lokalnom Docker-u runner-a (za proveru ispod), ne šalje se nigde
+          load: true
+          tags: moji-racuni-${{ matrix.image }}:ci
+
+      # Konfiguracija nginx-a se inače proverava tek pri pokretanju kontejnera
+      - name: Provera nginx konfiguracije
+        if: ${{ matrix.image == 'web' }}
+        run: docker run --rm moji-racuni-web:ci nginx -t
+
+  publish:
+    name: Slanje na GHCR (${{ matrix.image }})
+    if: ${{ github.ref == 'refs/heads/master' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Samo ovaj job sme da piše u GitHub Packages (GITHUB_TOKEN, bez ličnih tokena)
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: moji_racuni_be
+          - image: web
+            context: moji_racuni_fe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Ime slike i tagovi, uz OCI labele (izvor, commit), po kojima GHCR paket povezuje sa repozitorijumom
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/moji-racuni-${{ matrix.image }}
+          tags: |
+            type=sha,format=long,prefix=
+            type=raw,value=master
+
+      - name: Build i slanje
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

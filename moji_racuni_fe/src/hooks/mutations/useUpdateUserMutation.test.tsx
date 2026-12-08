@@ -21,11 +21,14 @@ const user = (id: number): User => ({
   role: "REGULAR",
   date_joined: "2026-01-15T10:00:00+01:00",
   is_active: true,
+  emailVerified: true,
+  pendingEmail: "",
 });
 
 const renderMutation = () => {
   const auth: AuthContextValue = {
     user: { user_id: "1", username: "qa_admin", role: "ADMIN", exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

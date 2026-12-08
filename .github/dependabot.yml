@@ -1,0 +1,79 @@
+# Nedeljni PR-ovi za ažuriranje zavisnosti ka develop-u: minor i patch izmene su grupisane u jedan PR
+# po ekosistemu, major izmene dolaze kao posebni PR-ovi. Svaki PR prolazi CI; spaja se ručno.
+# Nova verzija se predlaže tek 7 dana posle objave (cooldown), pa kompromitovano izdanje koje se
+# brzo povuče ne stigne do PR-a.
+# (Bezbednosna ažuriranja, ako su uključena u podešavanjima repo-a, uvek idu ka podrazumevanoj grani.)
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /moji_racuni_fe
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint još ne podržava TypeScript 6.1+ (paket je zato na ~6.0.x)
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: uv
+    directory: /moji_racuni_be
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7
+    groups:
+      uv-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    # "/" pokriva workflow-e u .github/workflows
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  # Osnovne slike u Dockerfile-ovima (Python, uv, Node, nginx) i slika baze u compose.yaml
+  - package-ecosystem: docker
+    directories: [/moji_racuni_be, /moji_racuni_fe]
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7

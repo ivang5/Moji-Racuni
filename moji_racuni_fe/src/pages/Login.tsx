@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
+import AuthLayout from "@/components/auth/AuthLayout";
+import CheckEmailPanel from "@/components/auth/CheckEmailPanel";
 import LoginForm from "@/components/auth/LoginForm";
 import RegistrationForm from "@/components/auth/RegistrationForm";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useAuthUser from "@/hooks/useAuthUser";
-import Logo from "@/icons/logo/Logo_bg_color.svg";
+import { getLoginRedirectPath } from "@/lib/authNavigation";
+import type { RegistrationResult } from "@/types/api";
 
 type AuthTab = "prijava" | "registracija";
 
@@ -28,13 +31,20 @@ const PanelHeading = ({
 
 const Login = () => {
   const { isAuthenticated } = useAuthUser();
+  const location = useLocation();
   const [tab, setTab] = useState<AuthTab>("prijava");
   // Prvo polje dobija fokus kada se strana otvori; pri promeni kartice fokus ostaje na kartici
   const [autoFocus, setAutoFocus] = useState(true);
+  // Napravljen nalog koji čeka potvrdu email adrese (umesto kartica se prikazuje "Proverite email")
+  const [registration, setRegistration] = useState<RegistrationResult | null>(
+    null,
+  );
   const [registeredUsername, setRegisteredUsername] = useState("");
 
+  // Posle prijave na ovoj stranici korisnik ide na stranicu sa koje je poslat na prijavu (ili na
+  // početnu); nov korisnik se prvi put prijavljuje posle potvrde email-a (stranica EmailVerification)
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={getLoginRedirectPath(location.state)} replace />;
   }
 
   const changeTab = (value: AuthTab) => {
@@ -42,62 +52,63 @@ const Login = () => {
     setAutoFocus(false);
   };
 
-  const showLoginAfterRegistration = (username: string) => {
-    setRegisteredUsername(username);
+  const showRegistered = (result: RegistrationResult) => {
+    setRegistration(result);
+    setRegisteredUsername(result.username);
+  };
+
+  const backToLogin = () => {
+    setRegistration(null);
     setTab("prijava");
     setAutoFocus(true);
   };
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <img src={Logo} alt="" className="size-14" />
-        <div className="flex flex-col gap-1">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">
-            Moji Računi
-          </h1>
-          <p className="text-muted-foreground">
-            Pratite lične troškove pomoću fiskalnih računa.
-          </p>
-        </div>
-      </div>
+    <AuthLayout>
       <Card className="w-full max-w-md">
-        <Tabs
-          value={tab}
-          onValueChange={(value: AuthTab) => changeTab(value)}
-          className="gap-6"
-        >
-          <CardHeader>
-            <TabsList className="w-full">
-              <TabsTrigger value="prijava">Prijava</TabsTrigger>
-              <TabsTrigger value="registracija">Registracija</TabsTrigger>
-            </TabsList>
-          </CardHeader>
+        {registration ? (
           <CardContent>
-            <TabsContent value="prijava" className={PANEL_CLASS}>
-              <PanelHeading
-                title="Prijavite se na svoj nalog"
-                description="Unesite korisničko ime i lozinku."
-              />
-              <LoginForm
-                key={registeredUsername}
-                defaultUsername={registeredUsername}
-                autoFocus={autoFocus}
-              />
-            </TabsContent>
-            <TabsContent value="registracija" className={PANEL_CLASS}>
-              <PanelHeading
-                title="Kreirajte nalog"
-                description="Posle registracije bićete odmah prijavljeni."
-              />
-              <RegistrationForm
-                onRegisteredWithoutLogin={showLoginAfterRegistration}
-              />
-            </TabsContent>
+            <CheckEmailPanel
+              registration={registration}
+              onBackToLogin={backToLogin}
+            />
           </CardContent>
-        </Tabs>
+        ) : (
+          <Tabs
+            value={tab}
+            onValueChange={(value: AuthTab) => changeTab(value)}
+            className="gap-6"
+          >
+            <CardHeader>
+              <TabsList className="w-full">
+                <TabsTrigger value="prijava">Prijava</TabsTrigger>
+                <TabsTrigger value="registracija">Registracija</TabsTrigger>
+              </TabsList>
+            </CardHeader>
+            <CardContent>
+              <TabsContent value="prijava" className={PANEL_CLASS}>
+                <PanelHeading
+                  title="Prijavite se na svoj nalog"
+                  description="Unesite korisničko ime i lozinku."
+                />
+                <LoginForm
+                  key={registeredUsername}
+                  defaultUsername={registeredUsername}
+                  autoFocus={autoFocus}
+                />
+              </TabsContent>
+              <TabsContent value="registracija" className={PANEL_CLASS}>
+                <PanelHeading
+                  title="Kreirajte nalog"
+                  description="Posle registracije potvrdite email adresu preko linka koji ćemo vam poslati."
+                />
+                <RegistrationForm onRegistered={showRegistered} />
+              </TabsContent>
+            </CardContent>
+          </Tabs>
+        )}
       </Card>
-    </main>
+    </AuthLayout>
   );
 };
 

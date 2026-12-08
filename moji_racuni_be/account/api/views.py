@@ -1,11 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from drf_spectacular.utils import extend_schema
-from rest_framework import mixins, status, viewsets
+from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -13,13 +14,24 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 from account import selectors
+from account.email_verification import (
+    EmailNotVerified,
+    EmailUnavailable,
+    resend_verification_email,
+    send_verification_email,
+    verify_email,
+)
 from account.models import User
 from moji_racuni_be.permissions import IsAdminRole
 from moji_racuni_be.query_params import QueryParamsMixin, is_schema_request
 from .serializers import (
     AdminUserUpdateSerializer,
     AuthTokensSerializer,
+    EmailVerificationResendSerializer,
+    EmailVerificationResultSerializer,
+    EmailVerificationSerializer,
     PasswordChangeSerializer,
+    RegistrationResultSerializer,
     RegistrationSerializer,
     UserListQuerySerializer,
     UserSerializer,
@@ -39,6 +51,17 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         token = super().get_token(user)
         set_user_claims(token, user)
         return token
+
+    def validate(self, attrs):
+        try:
+            return super().validate(attrs)
+        except AuthenticationFailed:
+            #* self.user postoji samo uz tačno ime i lozinku (authenticate vraća None i za blokiran nalog),
+            #* pa nepotvrđenu adresu vidi samo vlasnik lozinke; ostali dobijaju istu poruku kao za pogrešnu
+            user = getattr(self, 'user', None)
+            if user is not None and user.is_active and not user.emailVerified:
+                raise EmailNotVerified() from None
+            raise
 
 
 class UserClaimsRefreshToken(RefreshToken):
@@ -89,6 +112,49 @@ class MyTokenBlacklistView(TokenBlacklistView):
     """Odjava: refresh token se stavlja na crnu listu."""
 
     throttle_scope = 'token_refresh'
+
+
+class EmailVerificationView(generics.GenericAPIView):
+    """Potvrda email adrese linkom iz email-a (bez prijave; ne prijavljuje korisnika)."""
+
+    serializer_class = EmailVerificationSerializer
+    permission_classes = [AllowAny]
+    #* Link se otvara i kada je u browser-u istekla sesija, pa se token sesije ne čita
+    authentication_classes = []
+    throttle_scope = 'email_verify'
+
+    @extend_schema(responses=EmailVerificationResultSerializer)
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, result = verify_email(serializer.validated_data['token'])
+        data = {'username': user.username, 'email': user.email, 'result': result.value}
+        return Response(EmailVerificationResultSerializer(data).data)
+
+
+class EmailVerificationResendView(generics.GenericAPIView):
+    """
+    Nov link za potvrdu nepotvrđene adrese. Odgovor je uvek 204, bez obzira da li nalog postoji,
+    pa ne otkriva registrovane adrese ni korisnička imena.
+    """
+
+    serializer_class = EmailVerificationResendSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = 'email_resend'
+
+    @extend_schema(responses={204: None})
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resend_verification_email(**serializer.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class EmailChangeThrottle(UserRateThrottle):
+    """Izmena email-a na Profilu šalje link na adresu po izboru korisnika, pa je broj izmena ograničen."""
+
+    scope = 'email_change'
 
 
 def blacklist_refresh_tokens(user):
@@ -155,23 +221,40 @@ class UserViewSet(
             return PasswordChangeSerializer
         return UserSerializer
 
-    @extend_schema(responses={201: UserSerializer})
+    @extend_schema(
+        responses={201: RegistrationResultSerializer},
+        description="Pravi nalog sa nepotvrđenom email adresom i šalje link za potvrdu; prijava je moguća tek posle potvrde.",
+    )
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+        #* Neuspelo slanje ne obara registraciju: korisnik traži nov link (EmailVerificationResendView)
+        user.verificationEmailSent = send_verification_email(user)
+        return Response(RegistrationResultSerializer(user).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         request=AdminUserUpdateSerializer,
         responses=UserSerializer,
-        description="Izmena korisničkog imena i email-a; is_active menja samo ADMIN, i to za tuđi nalog.",
+        description=(
+            "Izmena korisničkog imena i email-a; is_active menja samo ADMIN, i to za tuđi nalog. Nova "
+            "adresa sopstvenog naloga čeka potvrdu (pendingEmail) i zamenjuje trenutnu tek posle potvrde."
+        ),
     )
     def update(self, request, *args, **kwargs):
         user = self.get_object()
         serializer = self.get_serializer(user, data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        new_email = serializer.requested_email()
+        if new_email is not None:
+            throttle = EmailChangeThrottle()
+            if not throttle.allow_request(request, self):
+                self.throttled(request, throttle.wait())
+        with transaction.atomic():
+            serializer.save()
+            #* Ako link ne može da se pošalje, izmena se ne čuva (korisnik bi čekao email koji ne stiže)
+            if new_email is not None and not send_verification_email(user, new_email):
+                raise EmailUnavailable()
         return Response(UserSerializer(user).data)
 
     @extend_schema(responses=AuthTokensSerializer)

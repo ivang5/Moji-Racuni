@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -91,6 +92,11 @@ const UsersTable = ({ users }: { users: User[] }) => {
                   <span className="block break-all text-muted-foreground md:hidden">
                     {user.email}
                   </span>
+                  {!user.emailVerified && (
+                    <Badge variant="outline" className="mt-1 flex w-fit">
+                      Email nije potvrđen
+                    </Badge>
+                  )}
                   {/* Uzak ekran: status je ispod imena, a u koloni Status je samo prekidač */}
                   {!user.is_active && (
                     <span

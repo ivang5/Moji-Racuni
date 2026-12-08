@@ -12,9 +12,12 @@ type PeriodFilterProps = {
 
 const PeriodFilter = ({ id, from, to, onChange }: PeriodFilterProps) => (
   <Field>
-    <FieldLabel htmlFor={id}>Period</FieldLabel>
+    <FieldLabel id={`${id}-oznaka`} htmlFor={id}>
+      Period
+    </FieldLabel>
     <DateRangePicker
       id={id}
+      labelId={`${id}-oznaka`}
       value={fromIsoDates(from, to)}
       onChange={(value) => {
         const dates = toIsoDates(value);

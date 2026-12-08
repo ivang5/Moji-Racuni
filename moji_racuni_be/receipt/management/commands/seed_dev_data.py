@@ -347,11 +347,20 @@ class Command(BaseCommand):
             if admin:
                 user = User.objects.create_superuser(username=username, email=email, password=password)
             else:
-                user = User.objects.create_user(username=username, email=email, password=password, is_active=active)
+                user = User.objects.create_user(
+                    username=username, email=email, password=password, is_active=active,
+                    emailVerified=True, emailVerifiedAt=timezone.now(),
+                )
             return user, True
-        #* Lozinka se uvek vraća na seed vrednost (npr. posle testiranja promene lozinke)
+        #* Lozinka se uvek vraća na seed vrednost (npr. posle testiranja promene lozinke), a nalog na
+        #* potvrđenu adresu bez započete izmene (npr. posle testiranja potvrde email-a)
         user.set_password(password)
-        user.save(update_fields=["password"])
+        user.email = f"{username}@{EMAIL_DOMAIN}"
+        user.pendingEmail = ""
+        if not user.emailVerified:
+            user.emailVerified = True
+            user.emailVerifiedAt = timezone.now()
+        user.save(update_fields=["password", "email", "pendingEmail", "emailVerified", "emailVerifiedAt"])
         return user, False
 
     def _apply(self, receipts, reports, password):

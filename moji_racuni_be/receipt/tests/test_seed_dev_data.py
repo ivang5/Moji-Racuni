@@ -153,6 +153,18 @@ def test_rerun_resets_seed_user_password(debug):
     assert user.check_password(seed.DEFAULT_PASSWORD)
 
 
+def test_rerun_resets_seed_user_email_verification(debug):
+    run()
+    User.objects.filter(username="qa_regular").update(
+        email="promenjen@example.com", pendingEmail="novi@example.com", emailVerified=False
+    )
+
+    run()
+
+    user = User.objects.get(username="qa_regular")
+    assert (user.email, user.pendingEmail, user.emailVerified) == ("qa_regular@seed.example.com", "", True)
+
+
 def test_delete_only_and_reset_remove_only_seed_data(debug, regular_user):
     own_receipt = ReceiptFactory(user=regular_user)
     run()

@@ -1,27 +1,62 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Header from "@/components/layout/Header";
 import AuthContext, { type AuthContextValue } from "@/context/AuthContext";
+import { reportKeys } from "@/services/queryKeys";
+import { filterReports } from "@/services/reportService";
 import type { UserRole } from "@/types/api";
+
+vi.mock("@/services/reportService", () => ({ filterReports: vi.fn() }));
+
+const unseen = (count: number) => ({
+  results: [],
+  page: 1,
+  pageCount: count > 0 ? 1 : 0,
+  count,
+});
+
+let queryClient: QueryClient;
 
 const renderHeader = (role: UserRole, path = "/") => {
   const logout = vi.fn();
   const auth: AuthContextValue = {
     user: { user_id: "1", username: "qa_korisnik", role, exp: 0, iat: 0 },
+    loggedOut: false,
     login: vi.fn(),
     register: vi.fn(),
     logout,
   };
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
-    <AuthContext.Provider value={auth}>
-      <MemoryRouter initialEntries={[path]}>
-        <Header />
-      </MemoryRouter>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter initialEntries={[path]}>
+          <Header />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   );
   return { logout };
 };
+
+beforeEach(() => {
+  vi.mocked(filterReports).mockResolvedValue(unseen(0));
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 const mainNavLinks = () =>
   within(screen.getByRole("navigation", { name: "Glavni meni" }))
@@ -73,6 +108,73 @@ describe("Header", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Odjavi se" }));
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("REGULAR vidi broj neviđenih odgovora uz Moje prijave", async () => {
+    vi.mocked(filterReports).mockResolvedValue(unseen(2));
+    renderHeader("REGULAR");
+
+    const trigger = await screen.findByRole("button", {
+      name: "Korisnički meni: Qa_korisnik, 2 nova odgovora",
+    });
+    expect(filterReports).toHaveBeenCalledWith({ status: "unseen" });
+    expect(
+      screen.getByRole("button", { name: "Otvori meni, 2 nova odgovora" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    const item = await screen.findByRole("menuitem", {
+      name: "Moje prijave, 2 nova odgovora",
+    });
+    expect(item).toHaveTextContent("Moje prijave2");
+  });
+
+  it("broj se osvežava posle invalidacije listi prijava (npr. viđen odgovor)", async () => {
+    vi.mocked(filterReports).mockResolvedValue(unseen(1));
+    renderHeader("REGULAR");
+    await screen.findByRole("button", {
+      name: "Korisnički meni: Qa_korisnik, 1 nov odgovor",
+    });
+
+    vi.mocked(filterReports).mockResolvedValue(unseen(0));
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: reportKeys.lists() }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Korisnički meni: Qa_korisnik" }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("button", { name: "Otvori meni" }),
+    ).toBeInTheDocument();
+  });
+
+  it("ADMIN nema bedž i ne šalje zahtev za neviđene odgovore", () => {
+    renderHeader("ADMIN");
+
+    expect(
+      screen.getByRole("button", { name: "Korisnički meni: Qa_korisnik" }),
+    ).toBeInTheDocument();
+    expect(filterReports).not.toHaveBeenCalled();
+  });
+
+  it("mobilni meni prikazuje broj uz Moje prijave", async () => {
+    vi.mocked(filterReports).mockResolvedValue(unseen(5));
+    renderHeader("REGULAR");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Otvori meni, 5 novih odgovora",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Meni" });
+    expect(
+      within(dialog).getByRole("link", {
+        name: "Moje prijave, 5 novih odgovora",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("mobilni meni se otvara dugmetom", async () => {

@@ -7,7 +7,10 @@ DEFAULT_PASSWORD = "Test-lozinka-123"
 
 
 class UserFactory(DjangoModelFactory):
-    """REGULAR korisnik (uloga se postavlja u User.save() pri kreiranju, kao u aplikaciji)."""
+    """
+    REGULAR korisnik (uloga se postavlja u User.save() pri kreiranju, kao u aplikaciji) sa potvrđenom
+    email adresom; `UserFactory(unverified=True)` je nalog odmah posle registracije.
+    """
 
     class Meta:
         model = User
@@ -18,6 +21,10 @@ class UserFactory(DjangoModelFactory):
     email = factory.LazyAttribute(lambda o: f"{o.username}@example.com")
     password = factory.django.Password(DEFAULT_PASSWORD)
     is_active = True
+    emailVerified = True
+
+    class Params:
+        unverified = factory.Trait(emailVerified=False)
 
 
 class AdminUserFactory(UserFactory):

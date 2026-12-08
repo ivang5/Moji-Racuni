@@ -13,6 +13,12 @@ export type ApiErrorCode =
   | "METHOD_NOT_ALLOWED"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "THROTTLED"
+  // Nalog i potvrda email adrese
+  | "EMAIL_NOT_VERIFIED"
+  | "TOKEN_INVALID"
+  | "TOKEN_EXPIRED"
+  | "EMAIL_TAKEN"
+  | "EMAIL_UNAVAILABLE"
   // Uvoz računa
   | "INVALID_URL"
   | "DUPLICATE"

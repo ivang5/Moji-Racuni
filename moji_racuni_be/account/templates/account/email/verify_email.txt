@@ -1,0 +1,12 @@
+{% autoescape off %}Zdravo, {{ username }}!
+
+{% if change %}Zatražili ste promenu email adrese naloga u aplikaciji Moji Računi. Novu adresu potvrdite otvaranjem linka:{% else %}Hvala što ste se registrovali u aplikaciji Moji Računi. Potvrdite email adresu otvaranjem linka:{% endif %}
+
+{{ url }}
+
+Link važi do {{ expires_at|date:"d.m.Y. \u H:i" }}.{% if change %} Dok ne potvrdite novu adresu, nalog koristi dosadašnju.{% else %} Posle potvrde možete da se prijavite.{% endif %}
+
+Ako niste vi {% if change %}zatražili promenu{% else %}napravili nalog{% endif %}, zanemarite ovu poruku.
+
+Moji Računi
+{% endautoescape %}

@@ -7,3 +7,5 @@ __pycache__
 receipt/tests/fixtures/*.html
 receipt/tests/fixtures/*.json
 media
+# Izlaz collectstatic (STATIC_ROOT)
+staticfiles

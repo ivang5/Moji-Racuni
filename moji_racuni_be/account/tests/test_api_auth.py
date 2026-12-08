@@ -227,17 +227,22 @@ def test_registration_creates_regular_user(api_client):
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"id", "username", "email", "role", "date_joined", "is_active"}
+    assert set(body) == {
+        "id", "username", "email", "role", "date_joined", "is_active", "emailVerified", "pendingEmail",
+        "verificationEmailSent",
+    }
     assert body["username"] == "novi"
     assert body["email"] == "novi@example.com"
     assert body["role"] == "REGULAR"
     assert body["is_active"] is True
+    assert (body["emailVerified"], body["pendingEmail"], body["verificationEmailSent"]) == (False, "", True)
     user = User.objects.get(username="novi")
     assert user.check_password("Nova-lozinka-123")
     assert not user.is_superuser and not user.is_staff
-    #* Nov korisnik može odmah da se prijavi (FE posle registracije automatski prijavljuje korisnika)
+    #* Ranije je nov korisnik mogao odmah da se prijavi; sada tek posle potvrde email adrese
     login = api_client.post("/api/token/", {"username": "novi", "password": "Nova-lozinka-123"}, format="json")
-    assert login.status_code == 200
+    assert login.status_code == 403
+    assert login.json()["code"] == "EMAIL_NOT_VERIFIED"
 
 
 def test_registration_cannot_create_admin_via_role_field(api_client):
@@ -283,6 +288,16 @@ def test_registration_ignores_client_supplied_is_active(api_client):
 
     assert response.status_code == 201
     assert User.objects.get(username="novi").is_active is True
+
+
+def test_registration_ignores_client_supplied_email_verification(api_client):
+    payload = _registration_payload(emailVerified=True, pendingEmail="drugi@example.com")
+
+    response = api_client.post("/api/users/", payload, format="json")
+
+    assert response.status_code == 201
+    user = User.objects.get(username="novi")
+    assert (user.emailVerified, user.pendingEmail) == (False, "")
 
 
 def test_registration_ignores_client_supplied_date_joined(api_client):
@@ -399,6 +414,32 @@ def test_login_is_throttled(api_client, regular_user, low_throttle_rates):
     #* Ni ispravna lozinka ne prolazi dok traje ograničenje
     correct = api_client.post("/api/token/", {"username": "regular", "password": DEFAULT_PASSWORD}, format="json")
     assert correct.status_code == 429
+
+
+def test_login_throttle_ignores_forwarded_for_sent_by_client(api_client, regular_user, low_throttle_rates):
+    #* Bez proxy-ja ispred (podrazumevano) izmišljena adresa u X-Forwarded-For ne zaobilazi ograničenje
+    payload = {"username": "regular", "password": "pogresna"}
+    statuses = [
+        api_client.post("/api/token/", payload, format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{i}").status_code
+        for i in range(3)
+    ]
+
+    assert statuses == [401, 401, 429]
+
+
+def test_login_throttle_behind_proxies_uses_client_address(api_client, regular_user, low_throttle_rates, settings):
+    #* Dva proxy-ja dopisuju adrese: "<šta je klijent sam poslao>, <klijent>, <prvi proxy>"
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 2}
+    payload = {"username": "regular", "password": "pogresna"}
+
+    def login(forwarded_for):
+        return api_client.post("/api/token/", payload, format="json", HTTP_X_FORWARDED_FOR=forwarded_for).status_code
+
+    statuses = [login(f"10.0.0.{i}, 203.0.113.7, 172.18.0.2") for i in range(3)]
+
+    assert statuses == [401, 401, 429]
+    #* Drugi klijent iza istih proxy-ja ima svoje ograničenje
+    assert login("203.0.113.8, 172.18.0.2") == 401
 
 
 def test_token_refresh_is_throttled(api_client, low_throttle_rates):

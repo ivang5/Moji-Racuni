@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import EmptyState from "@/components/common/EmptyState";
 import { LoadingState } from "@/components/common/LoadingState";
@@ -20,6 +20,7 @@ import {
 import useLastReceiptQuery from "@/hooks/queries/useLastReceiptQuery";
 import useLastReportQuery from "@/hooks/queries/useLastReportQuery";
 import useAuthUser from "@/hooks/useAuthUser";
+import { isNewUserState } from "@/lib/authNavigation";
 import { capitalize } from "@/utils/utils";
 
 type LatestSectionProps = {
@@ -166,6 +167,8 @@ const LastReport = () => {
 
 const Home = () => {
   const { isRegular, username } = useAuthUser();
+  const { state } = useLocation();
+  const name = capitalize(username);
   // Isti upit koristi i odeljak "Poslednji račun" (keš), pa ne pravi dodatni zahtev
   const lastReceiptQuery = useLastReceiptQuery(isRegular);
   const noReceipts = isRegular && lastReceiptQuery.data === null;
@@ -175,7 +178,11 @@ const Home = () => {
       <div className="flex flex-col gap-6">
         <PageHeader
           className="pb-0"
-          title={`${capitalize(username)}, dobrodošli nazad!`}
+          title={
+            isNewUserState(state)
+              ? `Dobrodošli, ${name}!`
+              : `${name}, dobrodošli nazad!`
+          }
           description={
             isRegular
               ? "Dodajte račun i pratite svoju potrošnju."
