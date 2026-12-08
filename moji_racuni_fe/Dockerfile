@@ -24,7 +24,7 @@ RUN npm run build \
 
 
 # Neprivilegovana nginx slika: radi kao korisnik nginx (UID 101) i sluša na portu 8080
-FROM nginxinc/nginx-unprivileged:1.30-alpine-slim
+FROM nginxinc/nginx-unprivileged:1.31-alpine-slim
 
 # Podrazumevani server iz slike se zamenjuje sopstvenim (templates/)
 RUN rm /etc/nginx/conf.d/default.conf
