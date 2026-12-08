@@ -5,11 +5,30 @@
 # DB_HOST, DB_PORT); već postavljene env varijable imaju prednost, kao i u settings.py.
 # Klijentu (mariadb, mariadb-dump) se prosleđuju kroz privremeni --defaults-extra-file
 # (chmod 600), tako da se lozinka nikad ne pojavljuje na komandnoj liniji, u `ps` ni u logu.
+#
+# DB_DOCKER=1: baza je servis "db" iz compose.yaml (Docker Compose u korenu repozitorijuma).
+# Klijent se tada pokreće u kontejneru baze (`docker compose exec`), kao root, sa lozinkom iz
+# okruženja tog kontejnera (MARIADB_ROOT_PASSWORD); lokalni mariadb klijent nije potreban.
+# Ime baze se čita iz .env u korenu, a backup fajlovi dobijaju prefiks "docker_".
+# Opciono: DB_DOCKER_SERVICE (podrazumevano db), COMPOSE_PROJECT_NAME, COMPOSE_FILE.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${ENV_FILE:-$REPO_ROOT/moji_racuni_be/.env}"
+case "${DB_DOCKER:-}" in
+    1|true|yes|on) DB_DOCKER=1 ;;
+    *) DB_DOCKER=0 ;;
+esac
+DB_DOCKER_SERVICE="${DB_DOCKER_SERVICE:-db}"
+# BACKUP_PREFIX koristi db_backup.sh
+# shellcheck disable=SC2034
+if [[ "$DB_DOCKER" -eq 1 ]]; then
+    ENV_FILE="${ENV_FILE:-$REPO_ROOT/.env}"
+    BACKUP_PREFIX="docker_"
+else
+    ENV_FILE="${ENV_FILE:-$REPO_ROOT/moji_racuni_be/.env}"
+    BACKUP_PREFIX=""
+fi
 BACKUP_DIR="${BACKUP_DIR:-$REPO_ROOT/backups}"
 
 die() {
@@ -34,8 +53,17 @@ _env_file_value() {
 }
 
 # Postavlja DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT (env > .env > podrazumevano iz settings.py).
+# U Docker režimu samo DB_NAME (podrazumevano kao u compose.yaml) i proverava da servis baze radi.
 load_db_config() {
     local key default
+    if [[ "$DB_DOCKER" -eq 1 ]]; then
+        [[ -n "${DB_NAME:-}" ]] || DB_NAME="$(_env_file_value DB_NAME)"
+        DB_NAME="${DB_NAME:-moji_racuni}"
+        command -v docker >/dev/null || die "nije pronađen 'docker'"
+        [[ -n "$(_compose ps --status running --quiet "$DB_DOCKER_SERVICE" 2>/dev/null)" ]] \
+            || die "servis '$DB_DOCKER_SERVICE' ne radi (docker compose up -d $DB_DOCKER_SERVICE)"
+        return 0
+    fi
     for key in DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT; do
         if [[ -z "${!key:-}" ]]; then
             printf -v "$key" '%s' "$(_env_file_value "$key")"
@@ -61,13 +89,37 @@ load_db_config() {
     } > "$MYCNF"
 }
 
+_compose() {
+    docker compose --project-directory "$REPO_ROOT" "$@"
+}
+
+# Komanda (mariadb, mariadb-dump) u kontejneru baze, kao root. Lozinka ide kroz MYSQL_PWD samo tom
+# procesu: ne pojavljuje se na komandnoj liniji ni van kontejnera. -T: stdin/stdout bez terminala
+# (restore čita dump sa stdin-a).
+_docker_db() {
+    local tool="$1"
+    shift
+    # shellcheck disable=SC2016  # $MARIADB_ROOT_PASSWORD se razvija u kontejneru, ne ovde
+    _compose exec -T "$DB_DOCKER_SERVICE" sh -c \
+        'tool="$1"; shift; MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec "$tool" --user=root "$@"' \
+        sh "$tool" "$@"
+}
+
 # mariadb klijent sa kredencijalima iz .env; dodatni argumenti se prosleđuju.
 db_client() {
-    mariadb --defaults-extra-file="$MYCNF" "$@"
+    if [[ "$DB_DOCKER" -eq 1 ]]; then
+        _docker_db mariadb "$@"
+    else
+        mariadb --defaults-extra-file="$MYCNF" "$@"
+    fi
 }
 
 db_dump() {
-    mariadb-dump --defaults-extra-file="$MYCNF" "$@"
+    if [[ "$DB_DOCKER" -eq 1 ]]; then
+        _docker_db mariadb-dump "$@"
+    else
+        mariadb-dump --defaults-extra-file="$MYCNF" "$@"
+    fi
 }
 
 # Ime baze sme da sadrži samo slova, cifre i '_' (koristi se u SQL-u bez escape-ovanja).

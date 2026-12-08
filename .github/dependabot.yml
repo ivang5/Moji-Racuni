@@ -51,3 +51,29 @@ updates:
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
+
+  # Osnovne slike u Dockerfile-ovima (Python, uv, Node, nginx) i slika baze u compose.yaml
+  - package-ecosystem: docker
+    directories: [/moji_racuni_be, /moji_racuni_fe]
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Belgrade
+    cooldown:
+      default-days: 7

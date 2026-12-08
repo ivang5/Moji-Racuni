@@ -1,0 +1,21 @@
+# U sliku ide samo kod aplikacije (vidi Dockerfile); lokalno okruženje, tajne i podaci ostaju van nje.
+.venv
+.env
+.env.*
+media
+staticfiles
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+*.log
+
+# Testovi i alati za razvoj
+**/tests
+conftest.py
+pytest.ini
+openapi.yaml
+
+Dockerfile
+.dockerignore
+.gitignore

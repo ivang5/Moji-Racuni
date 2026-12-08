@@ -4,6 +4,7 @@
 # Upotreba:
 #   scripts/db_restore.sh <fajl.sql.gz|fajl.sql> <ciljna_baza> [--replace]
 #   scripts/db_restore.sh <fajl.sql.gz|fajl.sql>                 # glavna baza iz .env (traži potvrdu)
+#   DB_DOCKER=1 scripts/db_restore.sh ...                         # baza iz Docker Compose-a (.env u korenu)
 #
 # Pravila:
 #   - ciljna baza ne postoji      -> pravi se sa charset-om/collation-om iz backup-a;
@@ -15,7 +16,7 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/_db_common.sh"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 
 FILE=""
 TARGET=""

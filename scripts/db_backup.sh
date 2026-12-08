@@ -4,6 +4,7 @@
 # Upotreba:
 #   scripts/db_backup.sh            # baza iz moji_racuni_be/.env (DB_NAME)
 #   scripts/db_backup.sh <baza>     # druga baza sa istim kredencijalima
+#   DB_DOCKER=1 scripts/db_backup.sh   # baza iz Docker Compose-a -> backups/docker_<baza>_<timestamp>.sql.gz
 #
 # Promenljive okruženja: ENV_FILE (podrazumevano moji_racuni_be/.env), BACKUP_DIR (podrazumevano backups/).
 # Prvi red dump-a je komentar sa charset-om i collation-om baze; db_restore.sh ga koristi
@@ -12,11 +13,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/_db_common.sh"
 
 case "${1:-}" in
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 load_db_config
-command -v mariadb-dump >/dev/null || die "nije pronađen 'mariadb-dump'"
+[[ "$DB_DOCKER" -eq 1 ]] || command -v mariadb-dump >/dev/null || die "nije pronađen 'mariadb-dump'"
 
 DB="${1:-$DB_NAME}"
 validate_db_name "$DB"
@@ -27,7 +28,7 @@ read -r CHARSET COLLATION < <(db_client -N -B -e \
 
 mkdir -p "$BACKUP_DIR"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
-OUT="$BACKUP_DIR/${DB}_${TIMESTAMP}.sql.gz"
+OUT="$BACKUP_DIR/${BACKUP_PREFIX}${DB}_${TIMESTAMP}.sql.gz"
 TMP_OUT="$OUT.part"
 
 umask 077

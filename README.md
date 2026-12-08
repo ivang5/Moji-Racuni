@@ -100,6 +100,22 @@ Browser dozvoljava kameru samo preko HTTPS-a (ili na `localhost`-u), pa na `http
 
 Kada se IP adresa računara promeni, sertifikat se pravi ponovo.
 
+## Pokretanje u Docker-u
+
+1. Iz korena repozitorijuma kopirajte šablon podešavanja i u `.env` upišite lozinke baze (`DB_PASSWORD`, `DB_ROOT_PASSWORD`) i `DJANGO_SECRET_KEY`. Može se koristiti nasumična vrednost, npr. iz `openssl rand -hex 32`:
+   ```bash
+   cp .env.docker.example .env
+   ```
+2. Pokrenite aplikaciju i napravite administratorski nalog. Prvo pokretanje pravi slike, bazu i njene tabele, pa traje nekoliko minuta (`--wait` čeka da sve bude spremno):
+   ```bash
+   docker compose up -d --wait
+   docker compose exec backend python manage.py createsuperuser
+   ```
+
+Aplikacija je na http://localhost:8080. Za pristup sa drugog uređaja u lokalnoj mreži dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` u `.env` i ponovo pokrenite `docker compose up -d`; aplikacija je tada na `http://<IP>:8080`. Probne naloge dodaje `docker compose exec -e DJANGO_DEBUG=True backend python manage.py seed_dev_data`.
+
+Baza i logoi preduzeća su u Docker volume-ima, pa ostaju i posle `docker compose down`. Komanda `docker compose down -v` ih briše.
+
 ## Testovi
 
 ```bash
