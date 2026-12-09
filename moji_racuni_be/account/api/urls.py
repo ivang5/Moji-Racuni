@@ -7,6 +7,9 @@ from .views import (
     MyTokenBlacklistView,
     MyTokenObtainPairView,
     MyTokenRefreshView,
+    PasswordResetCheckView,
+    PasswordResetConfirmView,
+    PasswordResetView,
     UserViewSet,
 )
 
@@ -20,4 +23,7 @@ urlpatterns = [
     path('token/blacklist/', MyTokenBlacklistView.as_view(), name='token_blacklist'),
     path('email-verification/', EmailVerificationView.as_view(), name='email_verification'),
     path('email-verification/resend/', EmailVerificationResendView.as_view(), name='email_verification_resend'),
+    path('password-reset/', PasswordResetView.as_view(), name='password_reset'),
+    path('password-reset/check/', PasswordResetCheckView.as_view(), name='password_reset_check'),
+    path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
 ]

@@ -7,7 +7,10 @@ import RegistrationForm from "@/components/auth/RegistrationForm";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useAuthUser from "@/hooks/useAuthUser";
-import { getLoginRedirectPath } from "@/lib/authNavigation";
+import {
+  getLoginRedirectPath,
+  getPasswordResetUsername,
+} from "@/lib/authNavigation";
 import type { RegistrationResult } from "@/types/api";
 
 type AuthTab = "prijava" | "registracija";
@@ -39,7 +42,10 @@ const Login = () => {
   const [registration, setRegistration] = useState<RegistrationResult | null>(
     null,
   );
-  const [registeredUsername, setRegisteredUsername] = useState("");
+  // Korisničko ime posle registracije ili nove lozinke (fokus je tada na polju za lozinku)
+  const [registeredUsername, setRegisteredUsername] = useState(() =>
+    getPasswordResetUsername(location.state),
+  );
 
   // Posle prijave na ovoj stranici korisnik ide na stranicu sa koje je poslat na prijavu (ili na
   // početnu); nov korisnik se prvi put prijavljuje posle potvrde email-a (stranica EmailVerification)

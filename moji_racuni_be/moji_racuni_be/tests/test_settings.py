@@ -40,6 +40,7 @@ print(json.dumps({
     "from_email": s.DEFAULT_FROM_EMAIL,
     "frontend_url": s.FRONTEND_URL,
     "verification_hours": s.EMAIL_VERIFICATION_MAX_AGE.total_seconds() / 3600,
+    "password_reset_timeout": s.PASSWORD_RESET_TIMEOUT,
 }))
 """
 
@@ -67,6 +68,7 @@ CONTROLLED_VARS = [
     "CORS_ALLOW_ALL_ORIGINS", "CORS_ALLOWED_ORIGINS", "DJANGO_CSRF_TRUSTED_ORIGINS", "THROTTLE_NUM_PROXIES",
     "DJANGO_STATIC_ROOT", "DJANGO_MEDIA_ROOT", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD",
     "SMTP_USE_TLS", "SMTP_TIMEOUT", "DEFAULT_FROM_EMAIL", "FRONTEND_URL", "EMAIL_VERIFICATION_HOURS",
+    "PASSWORD_RESET_MINUTES",
 ]
 
 
@@ -204,6 +206,8 @@ def test_email_defaults_print_messages_to_console():
     assert s["from_email"] == "Moji Računi <noreply@localhost>"
     assert s["frontend_url"] == "http://localhost:3000"
     assert s["verification_hours"] == 48
+    #* Link za novu lozinku važi sat vremena (Django ga čita u sekundama)
+    assert s["password_reset_timeout"] == 3600
 
 
 def test_email_smtp_settings_from_env():
@@ -216,6 +220,7 @@ def test_email_smtp_settings_from_env():
         DEFAULT_FROM_EMAIL="Moji Računi <noreply@moji-racuni.example>",
         FRONTEND_URL="https://moji-racuni.example/",
         EMAIL_VERIFICATION_HOURS="24",
+        PASSWORD_RESET_MINUTES="30",
     )
 
     #* Port 587 sa STARTTLS-om (Hetzner blokira 25 i 465) i kratak timeout, jer se šalje sinhrono
@@ -235,6 +240,7 @@ def test_email_smtp_settings_from_env():
     assert s["from_email"] == "Moji Računi <noreply@moji-racuni.example>"
     assert s["frontend_url"] == "https://moji-racuni.example"
     assert s["verification_hours"] == 24
+    assert s["password_reset_timeout"] == 1800
 
 
 def test_email_smtp_without_tls_for_local_mail_catcher():

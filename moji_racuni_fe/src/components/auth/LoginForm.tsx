@@ -2,12 +2,15 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MailWarningIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
+import { Link } from "react-router";
+import { cn } from "cn";
 import type { z } from "zod";
 import { ApiError } from "@/api/errors";
 import ResendVerificationButton from "@/components/auth/ResendVerificationButton";
 import FormTextField from "@/components/common/FormTextField";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import useAuth from "@/hooks/useAuth";
 import { applyApiErrors } from "@/lib/validation/applyApiErrors";
@@ -98,6 +101,12 @@ const LoginForm = ({
           </AlertDescription>
         </Alert>
       )}
+      <Link
+        to="/zaboravljena-lozinka"
+        className={cn(buttonVariants({ variant: "link" }), "self-center")}
+      >
+        Zaboravili ste lozinku?
+      </Link>
     </>
   );
 };

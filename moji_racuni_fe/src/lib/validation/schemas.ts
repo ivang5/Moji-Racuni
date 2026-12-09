@@ -100,6 +100,18 @@ export const emailVerificationResendSchema = z.object({
   email: emailSchema,
 });
 
+export const passwordResetRequestSchema = z.object({
+  email: emailSchema,
+});
+
+/** Nova lozinka iz linka poslatog email-om (bez trenutne lozinke). */
+export const passwordResetSchema = z
+  .object({
+    password: passwordSchema,
+    passwordRepeat: z.string(),
+  })
+  .superRefine(checkPasswordRepeat, passwordRepeatParams);
+
 export const profileInfoSchema = z.object({
   username: usernameSchema,
   email: emailSchema,

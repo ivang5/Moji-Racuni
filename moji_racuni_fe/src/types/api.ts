@@ -35,6 +35,13 @@ export type EmailVerificationResult = Schemas["EmailVerificationResult"];
 /** Email adresa ili korisničko ime naloga (tačno jedno). */
 export type EmailVerificationResendInput =
   Schemas["EmailVerificationResendRequest"];
+/** Email adresa naloga kojem treba nova lozinka. */
+export type PasswordResetRequestInput = Schemas["PasswordResetRequest"];
+/** Id naloga i token iz linka za novu lozinku. */
+export type PasswordResetLink = Schemas["PasswordResetCheckRequest"];
+export type PasswordResetConfirmInput = Schemas["PasswordResetConfirmRequest"];
+/** Nalog iz linka za novu lozinku. */
+export type PasswordResetResult = Schemas["PasswordResetResult"];
 
 // --- Korisnici ---
 

@@ -168,6 +168,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/password-reset/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Link za novu lozinku na email adresu naloga (zaboravljena lozinka). Odgovor je uvek 204, bez obzira
+     *     da li nalog postoji, pa ne otkriva registrovane adrese. Blokiran nalog ne dobija link.
+     */
+    post: operations["password_reset_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/password-reset/check/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Provera linka za novu lozinku pre unosa lozinke (link ostaje važeći). Greške: TOKEN_INVALID
+     *     (neispravan ili iskorišćen link) i TOKEN_EXPIRED (400).
+     */
+    post: operations["password_reset_check_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/password-reset/confirm/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Nova lozinka uz link iz email-a. Odjavljuje sve sesije naloga i potvrđuje email adresu; ne
+     *     prijavljuje korisnika. Greške: TOKEN_INVALID, TOKEN_EXPIRED i greške polja password (400).
+     */
+    post: operations["password_reset_confirm_create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/receipts/": {
     parameters: {
       query?: never;
@@ -751,6 +811,30 @@ export interface components {
       currentPassword: string;
       password: string;
     };
+    /**
+     * @description Id naloga i token iz linka za novu lozinku. Posle validacije validated_data['user'] je nalog iz
+     *     linka; neispravan ili istekao link daje TOKEN_INVALID ili TOKEN_EXPIRED. Context `lock`: red
+     *     korisnika se zaključava do kraja transakcije.
+     */
+    PasswordResetCheckRequest: {
+      uid: string;
+      token: string;
+    };
+    /** @description Nova lozinka uz id i token iz linka; ista pravila za lozinku kao pri registraciji. */
+    PasswordResetConfirmRequest: {
+      uid: string;
+      token: string;
+      password: string;
+    };
+    /** @description Zahtev za link za novu lozinku: email adresa naloga. */
+    PasswordResetRequest: {
+      /** Format: email */
+      email: string;
+    };
+    /** @description Nalog iz linka za novu lozinku; korisničko ime za prikaz i za prijavu novom lozinkom. */
+    PasswordResetResult: {
+      username: string;
+    };
     /** @description Račun sa stavkama, prodajnim mestom i preduzećem (detalj, poslednji račun i odgovor uvoza). */
     ReceiptDetail: {
       readonly id: number;
@@ -1223,6 +1307,80 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Health"];
+        };
+      };
+    };
+  };
+  password_reset_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["PasswordResetRequest"];
+        "multipart/form-data": components["schemas"]["PasswordResetRequest"];
+      };
+    };
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  password_reset_check_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetCheckRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["PasswordResetCheckRequest"];
+        "multipart/form-data": components["schemas"]["PasswordResetCheckRequest"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PasswordResetResult"];
+        };
+      };
+    };
+  };
+  password_reset_confirm_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetConfirmRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["PasswordResetConfirmRequest"];
+        "multipart/form-data": components["schemas"]["PasswordResetConfirmRequest"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PasswordResetResult"];
         };
       };
     };

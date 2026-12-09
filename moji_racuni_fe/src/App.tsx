@@ -12,6 +12,8 @@ import { TooltipProvider } from "./components/ui/tooltip";
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
 const EmailVerification = lazy(() => import("./pages/EmailVerification"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const PasswordReset = lazy(() => import("./pages/PasswordReset"));
 const Receipts = lazy(() => import("./pages/Receipts"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Companies = lazy(() => import("./pages/Companies"));
@@ -52,6 +54,9 @@ function App() {
               <Route path="prijava" element={<Login />} />
               {/* Link iz email-a; otvara se i bez prijave */}
               <Route path="potvrda-emaila" element={<EmailVerification />} />
+              <Route path="zaboravljena-lozinka" element={<ForgotPassword />} />
+              {/* Link iz email-a; id naloga i token su u fragmentu adrese (#uid=...&token=...) */}
+              <Route path="nova-lozinka" element={<PasswordReset />} />
             </Routes>
           </Suspense>
         </AuthProvider>

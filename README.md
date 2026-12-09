@@ -20,7 +20,7 @@ Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. D
 - **Statistika** – potrošnja i broj računa po satu, danu i mesecu, prodavnice u kojima se najviše troši i koje se najčešće posećuju, najskuplji kupljeni proizvodi, itd.
 - **PDF izveštaj** – statistika za izabrani period u jednom dokumentu.
 - **Lične kategorije** – preduzeća se svrstavaju u sopstvene tipove (npr. market, apoteka), uz potrošnju po tipu.
-- **Nalog** – registracija uz potvrdu email adrese; nova adresa sa profila važi tek kada se potvrdi.
+- **Nalog** – registracija uz potvrdu email adrese; nova adresa sa profila važi tek kada se potvrdi; zaboravljena lozinka se menja preko linka iz email-a.
 - **Prijave** – korisnik prijavljuje problem sa računom, a administrator odgovara.
 - **Administracija** – korisnici, logoi preduzeća i zbirna statistika svih korisnika.
 
@@ -85,7 +85,7 @@ Posle registracije nalog treba potvrditi linkom iz email-a. Lokalno se email ne 
 
 ### Pristup sa drugog uređaja (opciono)
 
-Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` (`moji_racuni_be/.env`), a `FRONTEND_URL=http://<IP>:3000` da bi link za potvrdu email-a radio i na tom uređaju. U `moji_racuni_fe/.env` postavite `VITE_API_BASE_URL=http://<IP>:8000` i ponovo pokrenite frontend. Aplikacija je tada na `http://<IP>:3000`.
+Backend pokrenite sa `uv run python manage.py runserver 0.0.0.0:8000` i dodajte IP adresu računara u `DJANGO_ALLOWED_HOSTS` (`moji_racuni_be/.env`), a `FRONTEND_URL=http://<IP>:3000` da bi linkovi iz email-ova radili i na tom uređaju. U `moji_racuni_fe/.env` postavite `VITE_API_BASE_URL=http://<IP>:8000` i ponovo pokrenite frontend. Aplikacija je tada na `http://<IP>:3000`.
 
 ### Kamera na telefonu (opciono)
 

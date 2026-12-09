@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from account.email_verification import VerificationResult
+from account.password_reset import get_user_for_reset
 from account.models import User
 from account.selectors import USER_SORT_COLUMNS, USER_STATUSES, email_taken
 from moji_racuni_be.listing import sort_choices
@@ -180,6 +181,48 @@ class EmailVerificationResendSerializer(SerbianMessagesMixin, serializers.Serial
         if bool(attrs.get('email')) == bool(attrs.get('username')):
             raise serializers.ValidationError("Navedite email adresu ili korisničko ime.")
         return attrs
+
+
+class PasswordResetSerializer(SerbianMessagesMixin, serializers.Serializer):
+    """Zahtev za link za novu lozinku: email adresa naloga."""
+
+    email = serializers.EmailField(max_length=254)
+
+
+class PasswordResetCheckSerializer(SerbianMessagesMixin, serializers.Serializer):
+    """
+    Id naloga i token iz linka za novu lozinku. Posle validacije validated_data['user'] je nalog iz
+    linka; neispravan ili istekao link daje TOKEN_INVALID ili TOKEN_EXPIRED. Context `lock`: red
+    korisnika se zaključava do kraja transakcije.
+    """
+
+    uid = serializers.CharField(max_length=50, trim_whitespace=True)
+    token = serializers.CharField(max_length=100, trim_whitespace=True)
+
+    def validate(self, attrs):
+        attrs['user'] = get_user_for_reset(attrs['uid'], attrs['token'], lock=self.context.get('lock', False))
+        return attrs
+
+
+class PasswordResetConfirmSerializer(PasswordResetCheckSerializer):
+    """Nova lozinka uz id i token iz linka; ista pravila za lozinku kao pri registraciji."""
+
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        #* Prvo link (lozinka se poredi sa podacima naloga iz linka), pa lozinka
+        attrs = super().validate(attrs)
+        try:
+            _validate_new_password(attrs['password'], attrs['user'])
+        except serializers.ValidationError as e:
+            raise serializers.ValidationError({'password': e.detail}) from e
+        return attrs
+
+
+class PasswordResetResultSerializer(serializers.Serializer):
+    """Nalog iz linka za novu lozinku; korisničko ime za prikaz i za prijavu novom lozinkom."""
+
+    username = serializers.CharField()
 
 
 class AuthTokensSerializer(serializers.Serializer):

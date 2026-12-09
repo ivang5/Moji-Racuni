@@ -106,6 +106,24 @@ describe("Prijava", () => {
     );
   });
 
+  it("ima link za zaboravljenu lozinku", () => {
+    renderLogin();
+
+    expect(
+      screen.getByRole("link", { name: "Zaboravili ste lozinku?" }),
+    ).toHaveAttribute("href", "/zaboravljena-lozinka");
+  });
+
+  it("posle nove lozinke popunjava korisničko ime i fokusira lozinku", () => {
+    renderLogin(
+      {},
+      { pathname: "/prijava", state: { resetUsername: "qa_novi" } },
+    );
+
+    expect(screen.getByLabelText("Korisničko ime")).toHaveValue("qa_novi");
+    expect(screen.getByLabelText("Lozinka")).toHaveFocus();
+  });
+
   it("prazna forma prikazuje greške uz polja i ne šalje zahtev", async () => {
     const { login } = renderLogin();
 

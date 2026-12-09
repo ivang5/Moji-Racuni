@@ -9,7 +9,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
-from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
@@ -22,6 +21,8 @@ from account.email_verification import (
     verify_email,
 )
 from account.models import User
+from account.password_reset import request_password_reset, reset_password
+from account.sessions import blacklist_refresh_tokens
 from moji_racuni_be.permissions import IsAdminRole
 from moji_racuni_be.query_params import QueryParamsMixin, is_schema_request
 from .serializers import (
@@ -31,6 +32,10 @@ from .serializers import (
     EmailVerificationResultSerializer,
     EmailVerificationSerializer,
     PasswordChangeSerializer,
+    PasswordResetCheckSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetResultSerializer,
+    PasswordResetSerializer,
     RegistrationResultSerializer,
     RegistrationSerializer,
     UserListQuerySerializer,
@@ -151,18 +156,71 @@ class EmailVerificationResendView(generics.GenericAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class PasswordResetView(generics.GenericAPIView):
+    """
+    Link za novu lozinku na email adresu naloga (zaboravljena lozinka). Odgovor je uvek 204, bez obzira
+    da li nalog postoji, pa ne otkriva registrovane adrese. Blokiran nalog ne dobija link.
+    """
+
+    serializer_class = PasswordResetSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = 'password_reset'
+
+    @extend_schema(responses={204: None})
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_password_reset(serializer.validated_data['email'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasswordResetCheckView(generics.GenericAPIView):
+    """
+    Provera linka za novu lozinku pre unosa lozinke (link ostaje važeći). Greške: TOKEN_INVALID
+    (neispravan ili iskorišćen link) i TOKEN_EXPIRED (400).
+    """
+
+    serializer_class = PasswordResetCheckSerializer
+    permission_classes = [AllowAny]
+    #* Link se otvara i kada je u browser-u istekla sesija, pa se token sesije ne čita
+    authentication_classes = []
+    throttle_scope = 'password_reset_confirm'
+
+    @extend_schema(responses=PasswordResetResultSerializer)
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(PasswordResetResultSerializer(serializer.validated_data['user']).data)
+
+
+class PasswordResetConfirmView(generics.GenericAPIView):
+    """
+    Nova lozinka uz link iz email-a. Odjavljuje sve sesije naloga i potvrđuje email adresu; ne
+    prijavljuje korisnika. Greške: TOKEN_INVALID, TOKEN_EXPIRED i greške polja password (400).
+    """
+
+    serializer_class = PasswordResetConfirmSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = 'password_reset_confirm'
+
+    @extend_schema(responses=PasswordResetResultSerializer)
+    def post(self, request):
+        with transaction.atomic():
+            serializer = self.get_serializer(
+                data=request.data, context={**self.get_serializer_context(), 'lock': True}
+            )
+            serializer.is_valid(raise_exception=True)
+            user = serializer.validated_data['user']
+            reset_password(user, serializer.validated_data['password'])
+        return Response(PasswordResetResultSerializer(user).data)
+
+
 class EmailChangeThrottle(UserRateThrottle):
     """Izmena email-a na Profilu šalje link na adresu po izboru korisnika, pa je broj izmena ograničen."""
 
     scope = 'email_change'
-
-
-def blacklist_refresh_tokens(user):
-    """Poništava sve refresh tokene korisnika (već izdati access tokeni važe do isteka)."""
-    tokens = OutstandingToken.objects.filter(user=user, blacklistedtoken__isnull=True)
-    BlacklistedToken.objects.bulk_create(
-        [BlacklistedToken(token=token) for token in tokens], ignore_conflicts=True
-    )
 
 
 class UserViewSet(

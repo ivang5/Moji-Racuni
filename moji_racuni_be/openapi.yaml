@@ -328,6 +328,89 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: ''
+  /api/password-reset/:
+    post:
+      operationId: password_reset_create
+      description: |-
+        Link za novu lozinku na email adresu naloga (zaboravljena lozinka). Odgovor je uvek 204, bez obzira
+        da li nalog postoji, pa ne otkriva registrovane adrese. Blokiran nalog ne dobija link.
+      tags:
+      - password-reset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/password-reset/check/:
+    post:
+      operationId: password_reset_check_create
+      description: |-
+        Provera linka za novu lozinku pre unosa lozinke (link ostaje važeći). Greške: TOKEN_INVALID
+        (neispravan ili iskorišćen link) i TOKEN_EXPIRED (400).
+      tags:
+      - password-reset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetCheckRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetCheckRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetCheckRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+          description: ''
+  /api/password-reset/confirm/:
+    post:
+      operationId: password_reset_confirm_create
+      description: |-
+        Nova lozinka uz link iz email-a. Odjavljuje sve sesije naloga i potvrđuje email adresu; ne
+        prijavljuje korisnika. Greške: TOKEN_INVALID, TOKEN_EXPIRED i greške polja password (400).
+      tags:
+      - password-reset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+          description: ''
   /api/receipts/:
     get:
       operationId: receipts_list
@@ -1723,6 +1806,65 @@ components:
       required:
       - currentPassword
       - password
+    PasswordResetCheckRequest:
+      type: object
+      description: |-
+        Id naloga i token iz linka za novu lozinku. Posle validacije validated_data['user'] je nalog iz
+        linka; neispravan ili istekao link daje TOKEN_INVALID ili TOKEN_EXPIRED. Context `lock`: red
+        korisnika se zaključava do kraja transakcije.
+      properties:
+        uid:
+          type: string
+          minLength: 1
+          maxLength: 50
+        token:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - token
+      - uid
+    PasswordResetConfirmRequest:
+      type: object
+      description: Nova lozinka uz id i token iz linka; ista pravila za lozinku kao
+        pri registraciji.
+      properties:
+        uid:
+          type: string
+          minLength: 1
+          maxLength: 50
+        token:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - token
+      - uid
+    PasswordResetRequest:
+      type: object
+      description: 'Zahtev za link za novu lozinku: email adresa naloga.'
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required:
+      - email
+    PasswordResetResult:
+      type: object
+      description: Nalog iz linka za novu lozinku; korisničko ime za prikaz i za prijavu
+        novom lozinkom.
+      properties:
+        username:
+          type: string
+      required:
+      - username
     ReceiptDetail:
       type: object
       description: Račun sa stavkama, prodajnim mestom i preduzećem (detalj, poslednji

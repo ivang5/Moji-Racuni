@@ -52,3 +52,13 @@ export const NEW_USER_STATE = { newUser: true } as const;
 
 export const isNewUserState = (state: unknown) =>
   isRecord(state) && state.newUser === true;
+
+/** Stanje navigacije ka /prijava posle nove lozinke: korisničko ime za formu za prijavu. */
+export const passwordResetLoginState = (username: string) => ({
+  resetUsername: username,
+});
+
+export const getPasswordResetUsername = (state: unknown) =>
+  isRecord(state) && typeof state.resetUsername === "string"
+    ? state.resetUsername
+    : "";

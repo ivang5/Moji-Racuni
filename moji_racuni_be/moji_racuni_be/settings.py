@@ -136,8 +136,8 @@ REST_FRAMEWORK = {
     # Van DEBUG-a samo JSON, bez DRF-ove HTML stranice za pregled API-ja (browsable API)
     **({} if DEBUG else {'DEFAULT_RENDERER_CLASSES': ('rest_framework.renderers.JSONRenderer',)}),
     # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka,
-    # potvrda email-a i ponovno slanje linka, uvoz računa, koji šalje zahtev PURS-u) i izmenu email-a
-    # na Profilu (EmailChangeThrottle).
+    # potvrda email-a i ponovno slanje linka, zaboravljena lozinka, uvoz računa, koji šalje zahtev
+    # PURS-u) i izmenu email-a na Profilu (EmailChangeThrottle).
     # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa (GUNICORN_WORKERS > 1)
     # treba deljeni keš.
     'DEFAULT_THROTTLE_CLASSES': (
@@ -151,6 +151,9 @@ REST_FRAMEWORK = {
         'email_verify': os.getenv('THROTTLE_EMAIL_VERIFY_RATE', '30/min'),
         'email_resend': os.getenv('THROTTLE_EMAIL_RESEND_RATE', '10/hour'),
         'email_change': os.getenv('THROTTLE_EMAIL_CHANGE_RATE', '10/hour'),
+        # Zahtev za link za novu lozinku (šalje email) i provera linka i nove lozinke
+        'password_reset': os.getenv('THROTTLE_PASSWORD_RESET_RATE', '10/hour'),
+        'password_reset_confirm': os.getenv('THROTTLE_PASSWORD_RESET_CONFIRM_RATE', '30/min'),
         'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
     # Klijent bez prijave (prijava, refresh, registracija) se prepoznaje po IP adresi. 0 = adresa TCP
@@ -192,7 +195,8 @@ SIMPLE_JWT = {
     'REFRESH_TOKEN_LIFETIME': timedelta(days=_env_int('JWT_REFRESH_TOKEN_DAYS', 14)),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
-    'UPDATE_LAST_LOGIN': False,
+    # Prijava upisuje last_login; od njega zavisi i link za novu lozinku, pa posle prijave više ne važi
+    'UPDATE_LAST_LOGIN': True,
 
     'ALGORITHM': 'HS256',
     'VERIFYING_KEY': None,
@@ -429,7 +433,7 @@ if os.getenv('DJANGO_LOG_FILE'):
 PURS_ALLOWED_HOSTS = _env_list('PURS_ALLOWED_HOSTS', ['suf.purs.gov.rs'])
 
 
-# Email (potvrda adrese). Sa SMTP_HOST se šalje preko SMTP servera (u produkciji transakcioni servis,
+# Email (potvrda adrese, nova lozinka). Sa SMTP_HOST se šalje preko SMTP servera (u produkciji transakcioni servis,
 # port 587 + STARTTLS; Hetzner blokira odlazne portove 25 i 465), a bez njega se poruke ispisuju na
 # stdout (console backend sa čitljivim tekstom i linkom; lokalni razvoj). Slanje je sinhrono, pa
 # timeout ograničava koliko dugo zahtev (npr. registracija) čeka SMTP server.
@@ -461,6 +465,10 @@ FRONTEND_URL = (os.getenv('FRONTEND_URL') or 'http://localhost:3000').strip().rs
 
 # Koliko dugo važi link za potvrdu email adrese (sati)
 EMAIL_VERIFICATION_MAX_AGE = timedelta(hours=_env_int('EMAIL_VERIFICATION_HOURS', 48))
+
+# Koliko dugo važi link za novu lozinku (Django ga čita u sekundama). Link prestaje da važi i ranije:
+# posle promene lozinke, nove prijave ili izmene email adrese naloga.
+PASSWORD_RESET_TIMEOUT = _env_int('PASSWORD_RESET_MINUTES', 60) * 60
 
 
 # CORS treba samo kada FE i API nisu na istoj adresi (lokalni razvoj: FE na :3000, API na :8000). U
