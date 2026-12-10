@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 from account import selectors
+from account.deletion import delete_account
 from account.email_verification import (
     EmailNotVerified,
     EmailUnavailable,
@@ -23,9 +24,10 @@ from account.email_verification import (
 from account.models import User
 from account.password_reset import request_password_reset, reset_password
 from account.sessions import blacklist_refresh_tokens
-from moji_racuni_be.permissions import IsAdminRole
+from moji_racuni_be.permissions import IsAdminRole, IsRegularRole
 from moji_racuni_be.query_params import QueryParamsMixin, is_schema_request
 from .serializers import (
+    AccountDeleteSerializer,
     AdminUserUpdateSerializer,
     AuthTokensSerializer,
     EmailVerificationResendSerializer,
@@ -232,12 +234,13 @@ class UserViewSet(
 ):
     """
     Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-    ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+    ili bilo koji nalog (ADMIN), izmena, promena sopstvene lozinke i brisanje sopstvenog naloga (REGULAR).
     """
 
     query_serializer_classes = {'list': UserListQuerySerializer}
-    #* ScopedRateThrottle čita throttle_scope sa view-a; ograničavaju se registracija i promena lozinke
-    THROTTLE_SCOPES = {'create': 'register', 'password': 'password'}
+    #* ScopedRateThrottle čita throttle_scope sa view-a; ograničavaju se registracija, promena lozinke
+    #* i brisanje naloga (provera lozinke)
+    THROTTLE_SCOPES = {'create': 'register', 'password': 'password', 'delete_account': 'account_delete'}
 
     @property
     def throttle_scope(self):
@@ -248,6 +251,9 @@ class UserViewSet(
             return [AllowAny()]
         if self.action == 'list':
             return [IsAdminRole()]
+        if self.action == 'delete_account':
+            #* ADMIN ne briše sopstveni nalog kroz API (da ne ostane bez administratora)
+            return [IsRegularRole()]
         return super().get_permissions()
 
     def get_queryset(self):
@@ -256,8 +262,8 @@ class UserViewSet(
         user = self.request.user
         if self.action == 'list':
             return selectors.filter_users(self.params)
-        if self.action == 'password':
-            #* Samo sopstvena lozinka (i za ADMIN-a); tuđi nalog -> 404
+        if self.action in ('password', 'delete_account'):
+            #* Samo sopstveni nalog (lozinka i za ADMIN-a); tuđi nalog -> 404
             return User.objects.filter(pk=user.pk)
         #* ADMIN vidi sve korisnike, REGULAR samo sebe (tuđi nalog -> 404)
         if user.role == User.Role.ADMIN:
@@ -277,6 +283,8 @@ class UserViewSet(
             return UserUpdateSerializer
         if self.action == 'password':
             return PasswordChangeSerializer
+        if self.action == 'delete_account':
+            return AccountDeleteSerializer
         return UserSerializer
 
     @extend_schema(
@@ -329,3 +337,16 @@ class UserViewSet(
             blacklist_refresh_tokens(user)
             refresh = MyTokenObtainPairSerializer.get_token(user)
         return Response({'refresh': str(refresh), 'access': str(refresh.access_token)})
+
+    @extend_schema(responses={204: None})
+    @action(detail=True, methods=['post'], url_path='delete', url_name='delete')
+    def delete_account(self, request, pk=None):
+        """
+        Brisanje sopstvenog naloga uz lozinku (samo REGULAR): nalog, računi sa stavkama, prijave i
+        lični tipovi preduzeća. Preduzeća i prodajna mesta ostaju; tokeni naloga prestaju da važe.
+        """
+        user = self.get_object()
+        serializer = self.get_serializer(data=request.data, context={**self.get_serializer_context(), 'user': user})
+        serializer.is_valid(raise_exception=True)
+        delete_account(user)
+        return Response(status=status.HTTP_204_NO_CONTENT)

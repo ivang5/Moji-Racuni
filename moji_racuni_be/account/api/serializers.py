@@ -157,6 +157,17 @@ class PasswordChangeSerializer(SerbianMessagesMixin, serializers.Serializer):
         return _validate_new_password(value, self.context['user'])
 
 
+class AccountDeleteSerializer(SerbianMessagesMixin, serializers.Serializer):
+    """Brisanje sopstvenog naloga uz lozinku; user (trenutni korisnik) se prosleđuje kroz context."""
+
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_password(self, value):
+        if not self.context['user'].check_password(value):
+            raise serializers.ValidationError("Lozinka nije ispravna.")
+        return value
+
+
 class EmailVerificationSerializer(SerbianMessagesMixin, serializers.Serializer):
     """Potvrda email adrese: token iz linka poslatog email-om."""
 

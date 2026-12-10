@@ -20,7 +20,7 @@ Svaki fiskalni račun u Srbiji ima QR kod sa linkom ka sistemu Poreske uprave. D
 - **Statistika** – potrošnja i broj računa po satu, danu i mesecu, prodavnice u kojima se najviše troši i koje se najčešće posećuju, najskuplji kupljeni proizvodi, itd.
 - **PDF izveštaj** – statistika za izabrani period u jednom dokumentu.
 - **Lične kategorije** – preduzeća se svrstavaju u sopstvene tipove (npr. market, apoteka), uz potrošnju po tipu.
-- **Nalog** – registracija uz potvrdu email adrese; nova adresa sa profila važi tek kada se potvrdi; zaboravljena lozinka se menja preko linka iz email-a.
+- **Nalog** – registracija uz potvrdu email adrese; nova adresa sa profila važi tek kada se potvrdi; zaboravljena lozinka se menja preko linka iz email-a; nalog se može obrisati zajedno sa svim svojim podacima.
 - **Prijave** – korisnik prijavljuje problem sa računom, a administrator odgovara.
 - **Administracija** – korisnici, logoi preduzeća i zbirna statistika svih korisnika.
 

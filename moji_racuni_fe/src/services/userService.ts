@@ -1,5 +1,6 @@
 import { request } from "../api/http";
 import type {
+  AccountDeleteInput,
   AuthTokens,
   PasswordChangeInput,
   User,
@@ -23,3 +24,10 @@ export const updateUserPassword = (id: number, input: PasswordChangeInput) =>
     method: "PUT",
     json: input,
   });
+
+/**
+ * Briše nalog i sve podatke korisnika; tokeni naloga posle toga ne važe. Pogrešna lozinka:
+ * ApiError sa fieldErrors.password; THROTTLED kod previše pokušaja.
+ */
+export const deleteAccount = (id: number, input: AccountDeleteInput) =>
+  request<void>(`/api/users/${id}/delete/`, { method: "POST", json: input });

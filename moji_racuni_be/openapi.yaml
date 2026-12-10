@@ -1103,7 +1103,7 @@ paths:
       operationId: users_list
       description: |-
         Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+        ili bilo koji nalog (ADMIN), izmena, promena sopstvene lozinke i brisanje sopstvenog naloga (REGULAR).
       parameters:
       - name: page
         required: false
@@ -1200,7 +1200,7 @@ paths:
       operationId: users_retrieve
       description: |-
         Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-        ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+        ili bilo koji nalog (ADMIN), izmena, promena sopstvene lozinke i brisanje sopstvenog naloga (REGULAR).
       parameters:
       - in: path
         name: id
@@ -1254,6 +1254,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
           description: ''
+  /api/users/{id}/delete/:
+    post:
+      operationId: users_delete_create
+      description: |-
+        Brisanje sopstvenog naloga uz lozinku (samo REGULAR): nalog, računi sa stavkama, prijave i
+        lični tipovi preduzeća. Preduzeća i prodajna mesta ostaju; tokeni naloga prestaju da važe.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/users/{id}/password/:
     put:
       operationId: users_password_update
@@ -1291,6 +1323,17 @@ paths:
           description: ''
 components:
   schemas:
+    AccountDeleteRequest:
+      type: object
+      description: Brisanje sopstvenog naloga uz lozinku; user (trenutni korisnik)
+        se prosleđuje kroz context.
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
     AdminUserUpdateRequest:
       type: object
       description: |-

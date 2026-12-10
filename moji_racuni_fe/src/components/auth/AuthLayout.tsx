@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { buttonVariants } from "@/components/ui/button";
 import Logo from "@/icons/logo/Logo_bg_color.svg";
 
-/** Stranice bez prijave (prijava, potvrda email-a): logo i naziv iznad kartice sa sadržajem. */
+/**
+ * Stranice bez prijave (prijava, potvrda email-a): logo i naziv iznad kartice sa sadržajem, ispod nje
+ * link na stranicu o podacima.
+ */
 const AuthLayout = ({ children }: { children: ReactNode }) => (
   <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
     <div className="flex flex-col items-center gap-3 text-center">
@@ -16,6 +21,9 @@ const AuthLayout = ({ children }: { children: ReactNode }) => (
       </div>
     </div>
     {children}
+    <Link to="/podaci" className={buttonVariants({ variant: "link" })}>
+      O podacima
+    </Link>
   </main>
 );
 

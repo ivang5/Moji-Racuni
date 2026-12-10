@@ -548,7 +548,7 @@ export interface paths {
     };
     /**
      * @description Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-     *     ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+     *     ili bilo koji nalog (ADMIN), izmena, promena sopstvene lozinke i brisanje sopstvenog naloga (REGULAR).
      */
     get: operations["users_list"];
     put?: never;
@@ -569,12 +569,32 @@ export interface paths {
     };
     /**
      * @description Korisnici: registracija (bez prijave), lista REGULAR korisnika (ADMIN), sopstveni nalog (REGULAR)
-     *     ili bilo koji nalog (ADMIN), izmena i promena sopstvene lozinke.
+     *     ili bilo koji nalog (ADMIN), izmena, promena sopstvene lozinke i brisanje sopstvenog naloga (REGULAR).
      */
     get: operations["users_retrieve"];
     /** @description Izmena korisničkog imena i email-a; is_active menja samo ADMIN, i to za tuđi nalog. Nova adresa sopstvenog naloga čeka potvrdu (pendingEmail) i zamenjuje trenutnu tek posle potvrde. */
     put: operations["users_update"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/users/{id}/delete/": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Brisanje sopstvenog naloga uz lozinku (samo REGULAR): nalog, računi sa stavkama, prijave i
+     *     lični tipovi preduzeća. Preduzeća i prodajna mesta ostaju; tokeni naloga prestaju da važe.
+     */
+    post: operations["users_delete_create"];
     delete?: never;
     options?: never;
     head?: never;
@@ -602,6 +622,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @description Brisanje sopstvenog naloga uz lozinku; user (trenutni korisnik) se prosleđuje kroz context. */
+    AccountDeleteRequest: {
+      password: string;
+    };
     /**
      * @description Izmena drugog korisnika od strane administratora: dodatno (de)aktivacija naloga. Administrator
      *     menja email odmah, bez potvrde (UI ga ne menja; šalje postojeću adresu uz is_active).
@@ -2053,6 +2077,33 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["User"];
         };
+      };
+    };
+  };
+  users_delete_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this user. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AccountDeleteRequest"];
+        "application/x-www-form-urlencoded": components["schemas"]["AccountDeleteRequest"];
+        "multipart/form-data": components["schemas"]["AccountDeleteRequest"];
+      };
+    };
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

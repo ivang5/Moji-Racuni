@@ -6,6 +6,7 @@ import EmptyState from "@/components/common/EmptyState";
 import { LoadingState } from "@/components/common/LoadingState";
 import PageContainer from "@/components/layout/PageContainer";
 import PageHeader from "@/components/layout/PageHeader";
+import DeleteAccountDialog from "@/components/profile/DeleteAccountDialog";
 import PasswordChangeDialog from "@/components/profile/PasswordChangeDialog";
 import PendingEmailNotice from "@/components/profile/PendingEmailNotice";
 import ProfileInfoDialog from "@/components/profile/ProfileInfoDialog";
@@ -56,8 +57,8 @@ const Profile = () => {
   let content: ReactNode;
   if (user) {
     content = (
-      <>
-        <Card className="max-w-2xl">
+      <div className="flex max-w-2xl flex-col gap-6">
+        <Card>
           <CardHeader>
             <CardTitle className="text-lg">Podaci naloga</CardTitle>
             <CardDescription>
@@ -103,6 +104,32 @@ const Profile = () => {
             )}
           </CardFooter>
         </Card>
+        {/* ADMIN ne briše sopstveni nalog (aplikacija ne sme ostati bez administratora) */}
+        {isRegular && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Brisanje naloga</CardTitle>
+              <CardDescription>
+                Trajno se brišu nalog i svi vaši podaci: računi sa stavkama,
+                prijave i tipovi preduzeća. Preduzeća i prodajna mesta ostaju,
+                jer su zajednička za sve korisnike.
+              </CardDescription>
+            </CardHeader>
+            <CardFooter className="flex-wrap gap-2">
+              <DeleteAccountDialog user={user} />
+              <Link
+                to="/podaci"
+                className={cn(
+                  buttonVariants({ variant: "link" }),
+                  "sm:ml-auto",
+                )}
+              >
+                O podacima
+                <ChevronRightIcon data-icon="inline-end" />
+              </Link>
+            </CardFooter>
+          </Card>
+        )}
         <ProfileInfoDialog
           user={user}
           open={dialog === "info"}
@@ -113,7 +140,7 @@ const Profile = () => {
           open={dialog === "password"}
           onOpenChange={dialogOpenChange("password")}
         />
-      </>
+      </div>
     );
   } else if (isLoading) {
     content = <LoadingState label="Učitavanje profila..." />;

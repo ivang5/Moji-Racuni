@@ -22,7 +22,9 @@ type ConfirmDialogProps = {
   cancelLabel?: string;
   destructive?: boolean;
   pending?: boolean;
-  onConfirm: () => void;
+  children?: ReactNode;
+  form?: string;
+  onConfirm?: () => void;
   finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
 };
 
@@ -36,6 +38,8 @@ const ConfirmDialog = ({
   cancelLabel = "Odustani",
   destructive = false,
   pending = false,
+  children,
+  form,
   onConfirm,
   finalFocus,
 }: ConfirmDialogProps) => (
@@ -57,9 +61,12 @@ const ConfirmDialog = ({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         )}
       </AlertDialogHeader>
+      {children}
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
         <AlertDialogAction
+          type={form ? "submit" : "button"}
+          form={form}
           variant={destructive ? "destructive" : "default"}
           disabled={pending}
           aria-busy={pending || undefined}

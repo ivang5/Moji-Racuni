@@ -49,6 +49,8 @@ export type User = Schemas["User"];
 /** is_active menja samo ADMIN (blokiranje korisnika). */
 export type UserUpdateInput = Schemas["AdminUserUpdateRequest"];
 export type PasswordChangeInput = Schemas["PasswordChangeRequest"];
+/** Brisanje sopstvenog naloga (samo REGULAR) uz lozinku. */
+export type AccountDeleteInput = Schemas["AccountDeleteRequest"];
 
 // --- Računi i stavke ---
 

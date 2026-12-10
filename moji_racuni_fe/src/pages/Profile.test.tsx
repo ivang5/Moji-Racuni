@@ -14,6 +14,7 @@ import { refreshSession } from "@/api/http";
 import AuthContext, { type AuthContextValue } from "@/context/AuthContext";
 import Profile from "@/pages/Profile";
 import {
+  deleteAccount,
   getUser,
   updateUser,
   updateUserPassword,
@@ -26,6 +27,7 @@ vi.mock("@/services/userService", () => ({
   filterUsers: vi.fn(),
   updateUser: vi.fn(),
   updateUserPassword: vi.fn(),
+  deleteAccount: vi.fn(),
 }));
 vi.mock("@/api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/http")>()),
@@ -64,6 +66,7 @@ const renderProfile = (role: UserRole = "REGULAR") => {
       </AuthContext.Provider>
     </QueryClientProvider>,
   );
+  return auth;
 };
 
 const validationError = (fieldErrors: Record<string, string[]>) =>
@@ -411,5 +414,143 @@ describe("Profil: nova email adresa čeka potvrdu", () => {
         "Previše zahteva, pokušajte ponovo za 60 s.",
       ),
     );
+  });
+});
+
+describe("Profil: brisanje naloga", () => {
+  const openDeleteDialog = async () => {
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Obriši nalog" }),
+    );
+    return screen.findByRole("alertdialog", { name: "Obrisati nalog?" });
+  };
+
+  it("REGULAR vidi šta se briše i link na stranicu o podacima", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    expect(await screen.findByText("Brisanje naloga")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Preduzeća i prodajna mesta ostaju/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "O podacima" })).toHaveAttribute(
+      "href",
+      "/podaci",
+    );
+  });
+
+  it("ADMIN nema dugme za brisanje naloga", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser({ role: "ADMIN" }));
+    renderProfile("ADMIN");
+
+    await screen.findByText("Administrator");
+    expect(
+      screen.queryByRole("button", { name: "Obriši nalog" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Brisanje naloga")).not.toBeInTheDocument();
+  });
+
+  it("dijalog opisuje posledice; bez lozinke ne šalje zahtev", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    const dialog = await openDeleteDialog();
+    expect(dialog).toHaveAccessibleDescription(
+      /svi računi sa stavkama, prijave i tipovi preduzeća biće trajno obrisani/,
+    );
+    const password = within(dialog).getByLabelText("Lozinka");
+    expect(password).toHaveAttribute("autocomplete", "current-password");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Obriši nalog" }),
+    );
+
+    await waitFor(() =>
+      expect(password).toHaveAccessibleDescription(/Unesite lozinku!/),
+    );
+    expect(deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it("pogrešna lozinka sa BE-a stoji uz polje, korisnik ostaje prijavljen", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(deleteAccount).mockRejectedValue(
+      validationError({ password: ["Lozinka nije ispravna."] }),
+    );
+    const auth = renderProfile();
+
+    const dialog = await openDeleteDialog();
+    type("Lozinka", "pogresna");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Obriši nalog" }),
+    );
+
+    const password = within(dialog).getByLabelText("Lozinka");
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(password).toHaveAccessibleDescription(/Lozinka nije ispravna\./);
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("previše pokušaja: poruka sa BE-a ispod forme", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(deleteAccount).mockRejectedValue(
+      new ApiError("Throttled", {
+        code: "THROTTLED",
+        status: 429,
+        detail: "Previše zahteva, pokušajte ponovo za 3600 s.",
+      }),
+    );
+    renderProfile();
+
+    const dialog = await openDeleteDialog();
+    type("Lozinka", "pogresna");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Obriši nalog" }),
+    );
+
+    expect(
+      await within(dialog).findByText(
+        "Previše zahteva, pokušajte ponovo za 3600 s.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("briše nalog, odjavljuje bez crne liste i prikazuje poruku", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    vi.mocked(deleteAccount).mockResolvedValue(undefined);
+    const auth = renderProfile();
+
+    const dialog = await openDeleteDialog();
+    type("Lozinka", "Moja-lozinka-1");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Obriši nalog" }),
+    );
+
+    await waitFor(() => expect(auth.logout).toHaveBeenCalledTimes(1));
+    expect(deleteAccount).toHaveBeenCalledWith(7, {
+      password: "Moja-lozinka-1",
+    });
+    // Tokene naloga je obrisao BE; slanje na crnu listu bi ih ponovo upisalo u bazu
+    expect(auth.logout).toHaveBeenCalledWith({ revoke: false });
+    expect(toast.success).toHaveBeenCalledWith(
+      "Nalog i svi vaši podaci su obrisani.",
+    );
+  });
+
+  it("odustajanje briše unetu lozinku", async () => {
+    vi.mocked(getUser).mockResolvedValue(makeUser());
+    renderProfile();
+
+    let dialog = await openDeleteDialog();
+    type("Lozinka", "nesto");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Odustani" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("alertdialog", { name: "Obrisati nalog?" }),
+      ).not.toBeInTheDocument(),
+    );
+
+    dialog = await openDeleteDialog();
+    expect(within(dialog).getByLabelText("Lozinka")).toHaveValue("");
+    expect(deleteAccount).not.toHaveBeenCalled();
   });
 });

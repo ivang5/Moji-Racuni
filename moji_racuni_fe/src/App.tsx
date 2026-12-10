@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import PrivateRoute from "./utils/PrivateRoute";
 import { AuthProvider } from "./context/AuthContext";
 import AppLayout from "./components/layout/AppLayout";
+import PublicPageLayout from "./components/layout/PublicPageLayout";
 import LegacyPageRedirect from "./components/list/LegacyPageRedirect";
 import { LoadingState } from "./components/common/LoadingState";
 import { Toaster } from "./components/ui/sonner";
@@ -20,6 +21,7 @@ const Companies = lazy(() => import("./pages/Companies"));
 const Users = lazy(() => import("./pages/Users"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Statistics = lazy(() => import("./pages/Statistics"));
+const AboutData = lazy(() => import("./pages/AboutData"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Liste sa stranom u query parametru; stari linkovi (/racuni/strana/2) se preusmeravaju
@@ -50,6 +52,9 @@ function App() {
                   <Route path="statistika" element={<Statistics />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
+              </Route>
+              <Route element={<PublicPageLayout />}>
+                <Route path="podaci" element={<AboutData />} />
               </Route>
               <Route path="prijava" element={<Login />} />
               {/* Link iz email-a; otvara se i bez prijave */}

@@ -7,3 +7,10 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(
   /\/+$/,
   "",
 );
+
+/**
+ * Kontakt adresa sa stranice „O podacima”
+ */
+export const CONTACT_EMAIL = "kontakt@moji-racuni.example";
+
+export const SOURCE_CODE_URL = "https://github.com/ivang5/Moji-Racuni";

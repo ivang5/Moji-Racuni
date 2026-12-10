@@ -51,4 +51,34 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Obriši" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Odustani" })).toBeDisabled();
   });
+
+  it("sa formom u sadržaju potvrda šalje formu", async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <ConfirmDialog
+        trigger={<Button>Obriši nalog</Button>}
+        title="Obrisati nalog?"
+        confirmLabel="Potvrdi brisanje"
+        destructive
+        form="forma-potvrde"
+      >
+        <form id="forma-potvrde" onSubmit={onSubmit}>
+          <label htmlFor="potvrda-lozinka">Lozinka</label>
+          <input id="potvrda-lozinka" type="password" />
+        </form>
+      </ConfirmDialog>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Obriši nalog" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Obrisati nalog?",
+    });
+    expect(screen.getByLabelText("Lozinka")).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Potvrdi brisanje" });
+    expect(confirm).toHaveAttribute("type", "submit");
+    fireEvent.click(confirm);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(dialog).toBeInTheDocument();
+  });
 });

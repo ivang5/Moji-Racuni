@@ -10,6 +10,7 @@ import { isNewUserState } from "@/lib/authNavigation";
 import EmailVerification from "@/pages/EmailVerification";
 import Login from "@/pages/Login";
 import {
+  blacklistRefreshToken,
   obtainTokens,
   registerUser,
   verifyEmail,
@@ -54,8 +55,11 @@ const ProtectedPage = () => {
     <>
       <p>Stranica {pathname + search + hash}</p>
       {isNewUserState(state) && <p>Novi korisnik</p>}
-      <button type="button" onClick={logout}>
+      <button type="button" onClick={() => logout()}>
         Odjavi se
+      </button>
+      <button type="button" onClick={() => logout({ revoke: false })}>
+        Odjava obrisanog naloga
       </button>
     </>
   );
@@ -129,6 +133,21 @@ describe("Povratak posle prijave", () => {
     renderApp("/racuni?q=mleko");
 
     fireEvent.click(screen.getByRole("button", { name: "Odjavi se" }));
+    expect(blacklistRefreshToken).toHaveBeenCalledWith("refresh");
+    await logIn();
+
+    expect(await screen.findByText("Stranica /")).toBeInTheDocument();
+  });
+
+  it("odjava obrisanog naloga ne šalje refresh token na crnu listu i ne pamti stranicu", async () => {
+    tokenStore.setTokens(tokens());
+    renderApp("/profil");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Odjava obrisanog naloga" }),
+    );
+    expect(tokenStore.getTokens()).toBeNull();
+    expect(blacklistRefreshToken).not.toHaveBeenCalled();
     await logIn();
 
     expect(await screen.findByText("Stranica /")).toBeInTheDocument();

@@ -10,6 +10,7 @@ import {
   LogOutIcon,
   MenuIcon,
   ReceiptTextIcon,
+  ShieldCheckIcon,
   UserRoundIcon,
   UsersIcon,
   type LucideIcon,
@@ -100,7 +101,9 @@ const Header = () => {
   const items = NAV_ITEMS.filter((item) => isAdmin || !item.adminOnly);
   const displayName = capitalize(username);
   const profileActive =
-    pathname === "/profil" || (isRegular && pathname.startsWith("/prijave"));
+    pathname === "/profil" ||
+    pathname === "/podaci" ||
+    (isRegular && pathname.startsWith("/prijave"));
   const userLinks = [
     { to: "/profil", label: "Profil", icon: UserRoundIcon },
     ...(isRegular
@@ -114,6 +117,7 @@ const Header = () => {
           },
         ]
       : []),
+    { to: "/podaci", label: "O podacima", icon: ShieldCheckIcon },
   ];
   const closeMobile = () => setMobileOpen(false);
 
@@ -182,7 +186,7 @@ const Header = () => {
                 ),
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={logout}>
+              <DropdownMenuItem onClick={() => logout()}>
                 <LogOutIcon />
                 Odjavi se
               </DropdownMenuItem>

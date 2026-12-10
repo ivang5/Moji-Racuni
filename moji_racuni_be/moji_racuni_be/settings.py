@@ -136,8 +136,8 @@ REST_FRAMEWORK = {
     # Van DEBUG-a samo JSON, bez DRF-ove HTML stranice za pregled API-ja (browsable API)
     **({} if DEBUG else {'DEFAULT_RENDERER_CLASSES': ('rest_framework.renderers.JSONRenderer',)}),
     # Ograničava samo view-ove sa atributom throttle_scope (prijava, refresh, registracija, lozinka,
-    # potvrda email-a i ponovno slanje linka, zaboravljena lozinka, uvoz računa, koji šalje zahtev
-    # PURS-u) i izmenu email-a na Profilu (EmailChangeThrottle).
+    # potvrda email-a i ponovno slanje linka, zaboravljena lozinka, brisanje naloga, uvoz računa, koji
+    # šalje zahtev PURS-u) i izmenu email-a na Profilu (EmailChangeThrottle).
     # Brojači su u podrazumevanom (lokalnom, po procesu) kešu; uz više procesa (GUNICORN_WORKERS > 1)
     # treba deljeni keš.
     'DEFAULT_THROTTLE_CLASSES': (
@@ -154,6 +154,8 @@ REST_FRAMEWORK = {
         # Zahtev za link za novu lozinku (šalje email) i provera linka i nove lozinke
         'password_reset': os.getenv('THROTTLE_PASSWORD_RESET_RATE', '10/hour'),
         'password_reset_confirm': os.getenv('THROTTLE_PASSWORD_RESET_CONFIRM_RATE', '30/min'),
+        # Brisanje sopstvenog naloga uz lozinku (po korisniku)
+        'account_delete': os.getenv('THROTTLE_ACCOUNT_DELETE_RATE', '10/hour'),
         'receipt_import': os.getenv('THROTTLE_RECEIPT_IMPORT_RATE', '20/min'),
     },
     # Klijent bez prijave (prijava, refresh, registracija) se prepoznaje po IP adresi. 0 = adresa TCP

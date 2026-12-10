@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Navigate, useLocation } from "react-router";
+import { useState, type ReactNode } from "react";
+import { Link, Navigate, useLocation } from "react-router";
 import AuthLayout from "@/components/auth/AuthLayout";
 import CheckEmailPanel from "@/components/auth/CheckEmailPanel";
 import LoginForm from "@/components/auth/LoginForm";
@@ -24,7 +24,7 @@ const PanelHeading = ({
   description,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
 }) => (
   <div className="flex flex-col gap-1">
     <h2 className="font-heading text-lg font-semibold">{title}</h2>
@@ -106,7 +106,19 @@ const Login = () => {
               <TabsContent value="registracija" className={PANEL_CLASS}>
                 <PanelHeading
                   title="Kreirajte nalog"
-                  description="Posle registracije potvrdite email adresu preko linka koji ćemo vam poslati."
+                  description={
+                    <>
+                      Posle registracije potvrdite email adresu preko linka koji
+                      ćemo vam poslati. Pogledajte i{" "}
+                      <Link
+                        to="/podaci"
+                        className="text-primary underline underline-offset-4 hover:no-underline"
+                      >
+                        šta aplikacija čuva i ko vidi podatke
+                      </Link>
+                      .
+                    </>
+                  }
                 />
                 <RegistrationForm onRegistered={showRegistered} />
               </TabsContent>

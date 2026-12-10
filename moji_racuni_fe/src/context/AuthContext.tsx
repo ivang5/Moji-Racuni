@@ -20,6 +20,14 @@ import type {
   RegistrationResult,
 } from "../types/api";
 
+type LogoutOptions = {
+  /**
+   * false: sesija je već poništena na serveru (obrisan nalog), pa se refresh token ne šalje na crnu
+   * listu; BE bi ga tada ponovo upisao u bazu.
+   */
+  revoke?: boolean;
+};
+
 export type AuthContextValue = {
   user: JwtPayload | null;
   /**
@@ -38,7 +46,7 @@ export type AuthContextValue = {
    * linkom iz email-a). Baca ApiError kada registracija ne uspe (400 sa greškama po poljima, 429).
    */
   register: (input: RegistrationInput) => Promise<RegistrationResult>;
-  logout: () => void;
+  logout: (options?: LogoutOptions) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,17 +74,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [],
   );
 
-  const logout = useCallback(() => {
-    const refresh = tokenStore.getTokens()?.refresh;
-    // U istom renderu u kom korisnik nestaje, pa PrivateRoute ne pamti stranicu za povratak
-    setLoggedOut(true);
-    tokenStore.clear();
-    // Ishod se ne čeka: korisnik je odjavljen i ako poništavanje refresh tokena ne uspe
-    if (refresh) {
-      blacklistRefreshToken(refresh).catch(() => undefined);
-    }
-    navigate("/prijava");
-  }, [navigate]);
+  const logout = useCallback(
+    ({ revoke = true }: LogoutOptions = {}) => {
+      const refresh = tokenStore.getTokens()?.refresh;
+      // U istom renderu u kom korisnik nestaje, pa PrivateRoute ne pamti stranicu za povratak
+      setLoggedOut(true);
+      tokenStore.clear();
+      // Ishod se ne čeka: korisnik je odjavljen i ako poništavanje refresh tokena ne uspe
+      if (refresh && revoke) {
+        blacklistRefreshToken(refresh).catch(() => undefined);
+      }
+      navigate("/prijava");
+    },
+    [navigate],
+  );
 
   const value = useMemo(
     () => ({ user, loggedOut, login, register, logout }),

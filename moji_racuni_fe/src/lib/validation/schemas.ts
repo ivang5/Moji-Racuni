@@ -125,6 +125,11 @@ export const passwordChangeSchema = z
   })
   .superRefine(checkPasswordRepeat, passwordRepeatParams);
 
+/** Potvrda brisanja naloga lozinkom (tačnost proverava BE). */
+export const accountDeleteSchema = z.object({
+  password: z.string().min(1, "Unesite lozinku!"),
+});
+
 export const receiptImportSchema = z.object({
   url: receiptLinkSchema,
 });

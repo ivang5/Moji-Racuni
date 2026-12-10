@@ -114,6 +114,15 @@ describe("Prijava", () => {
     ).toHaveAttribute("href", "/zaboravljena-lozinka");
   });
 
+  it("ima link na stranicu o podacima", () => {
+    renderLogin();
+
+    expect(screen.getByRole("link", { name: "O podacima" })).toHaveAttribute(
+      "href",
+      "/podaci",
+    );
+  });
+
   it("posle nove lozinke popunjava korisničko ime i fokusira lozinku", () => {
     renderLogin(
       {},
@@ -286,6 +295,17 @@ describe("Prijava", () => {
 });
 
 describe("Registracija", () => {
+  it("upućuje na stranicu o podacima pre registracije", () => {
+    renderLogin();
+    openRegistration();
+
+    expect(
+      screen.getByRole("link", {
+        name: "šta aplikacija čuva i ko vidi podatke",
+      }),
+    ).toHaveAttribute("href", "/podaci");
+  });
+
   it("prikazuje pravila za lozinku i sve greške odjednom", async () => {
     const { register } = renderLogin();
     openRegistration();

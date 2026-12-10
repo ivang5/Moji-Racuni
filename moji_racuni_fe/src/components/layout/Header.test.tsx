@@ -177,6 +177,23 @@ describe("Header", () => {
     ).toBeInTheDocument();
   });
 
+  it.each<UserRole>(["REGULAR", "ADMIN"])(
+    "%s ima stranicu o podacima u korisničkom meniju",
+    async (role) => {
+      renderHeader(role, "/podaci");
+      const trigger = screen.getByRole("button", {
+        name: "Korisnički meni: Qa_korisnik",
+      });
+      // Stranica iz korisničkog menija: dugme menija je istaknuto
+      expect(trigger).toHaveClass("bg-accent");
+      fireEvent.click(trigger);
+
+      expect(
+        await screen.findByRole("menuitem", { name: "O podacima" }),
+      ).toHaveAttribute("href", "/podaci");
+    },
+  );
+
   it("mobilni meni se otvara dugmetom", async () => {
     renderHeader("REGULAR");
     fireEvent.click(screen.getByRole("button", { name: "Otvori meni" }));
@@ -185,6 +202,9 @@ describe("Header", () => {
     expect(
       within(dialog).getByRole("link", { name: "Profil" }),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("link", { name: "O podacima" }),
+    ).toHaveAttribute("href", "/podaci");
     expect(
       within(dialog).getByRole("button", { name: "Odjavi se" }),
     ).toBeInTheDocument();
